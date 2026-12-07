@@ -1,6 +1,6 @@
 # {{游戏名}} · 提审前测试任务
 
-首轮使用 `prompts/ReviewPrompt.md` V1.0.0。从项目根目录选用新的 `validation/V1.0.0/<游戏名>/<运行编号>/`，将七个模板复制到该目录并创建 `Evidence/`。在副本中填写双花括号字段。GunRun2048 首轮可使用 `validation/V1.0.0/GunRun2048/run-001/`。
+首轮使用 `prompts/ReviewPrompt.md` V1.0.0。从项目根目录选用新的 `validation/V1.0.0/<游戏名>/<运行编号>/`，将七个模板复制到该目录并创建 `Evidence/`。在副本中填写双花括号字段。多机并行时，运行编号后附本机标识，例如 `run-001-<机器标识>`。
 
 ## 测试输入
 

@@ -1,0 +1,22 @@
+# Facebook Instant Games 提审前测试
+
+本仓库共享 Facebook Instant Games 提审前测试规范、模板与脱敏验证汇总。每台测试机在本地保存游戏操作、缺陷和提审建议。当前测试规范为 [ReviewPrompt V1.0.0](prompts/ReviewPrompt.md)。
+
+## 开始一次测试
+
+1. 提供游戏名称、玩家入口、游戏构建号、机器标识和本次范围（完整测试或指定缺陷回归）。每次新建 `validation/<Prompt版本>/<游戏目录>/<运行编号>-<机器标识>/`，将 [templates/](templates/) 中的七份 Markdown 模板复制进去，并建立 `Evidence/`。先填写 [TestTask](templates/TestTask.md)。
+2. 完整测试从游戏页面自主探索玩家可达的功能，尝试通过正常流程解锁入口，验证操作后的实际结果。例如，通关后要核对奖励到账并进入下一关。专项回归则从原缺陷的触发条件、最小复现步骤和受影响路径开始。
+3. 在运行目录内关联功能、用例、审核项、缺陷和证据。记录实际构建、设备、模型、工具与平台环境，区分真实 Facebook、模拟环境和移动真机的结果。遇到阻塞时写明原因，继续验证其余路径。
+4. 在 `TestReport.md` 汇总本轮范围、覆盖情况和提审建议。收到人工反馈后，补充误报、遗漏、需提示的步骤，在 `PromptValidation.md` 记录候选改进。
+
+## 在另一台机器上验证
+
+克隆仓库或拉取最新提交后，选用本机的玩家游戏入口和机器标识，为每款游戏新建独立运行目录。原始报告、截图和日志保存在执行测试的机器上，Git 只同步 `validation/ValidationSummary.md` 中的脱敏结果。比较不同玩法时，沿用同一 Prompt 版本，分别记录发现的功能、实际执行的用例和人工对照后发现的遗漏。
+
+## 查阅资料和结果
+
+| 用途 | 入口 |
+|---|---|
+| 核对官方规则、内部场景和历史拒审原因 | [审核依据](references/FacebookReviewGuidelines.md) · [测试清单](references/GameTestingChecklist.md) · [拒审案例](references/RejectionCases.md) |
+| 查看匿名运行统计、人工反馈和待验证的规范改进 | [验证汇总](validation/ValidationSummary.md) |
+| 查看规范基线和仓库变更 | [变更记录](CHANGELOG.md) |

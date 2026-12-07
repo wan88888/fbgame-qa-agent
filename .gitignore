@@ -1,0 +1,6 @@
+# macOS Finder 元数据
+.DS_Store
+
+# 各机器的测试运行与证据只在本地归档
+/validation/*
+!/validation/ValidationSummary.md
