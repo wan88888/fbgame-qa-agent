@@ -13,7 +13,7 @@
 
 克隆仓库或拉取最新提交后，选用本机的玩家游戏入口和机器标识，为每款游戏新建独立运行目录。原始报告、截图和日志保存在执行测试的机器上，Git 只同步 `validation/ValidationSummary.md` 中的脱敏结果。比较不同玩法时，沿用同一 Prompt 版本，分别记录发现的功能、实际执行的用例和人工对照后发现的遗漏。
 
-各游戏会话结束后，在保存运行记录的机器上使用[多样本测试汇总模板](prompts/ValidationSummarySession.md)。只需填写样本编号（例如 B、C），即可核对各轮结果、更新脱敏汇总，并提出下一版 ReviewPrompt 的候选改进。
+各游戏会话结束后，在保存运行记录的机器上使用[多样本测试汇总模板](prompts/ValidationSummarySession.md)。只需填写样本编号（例如 B、C），汇总会话会核对各轮结果，将脱敏统计和下一版 ReviewPrompt 的候选建议写入 `validation/ValidationSummary.md`，并将该文件的更新提交到公开的 `origin/main`。其他机器在 `main` 分支执行 `git pull --ff-only origin main` 即可获取共享汇总。
 
 ## 查阅资料和结果
 
