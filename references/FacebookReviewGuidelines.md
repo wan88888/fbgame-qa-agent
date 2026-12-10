@@ -53,7 +53,7 @@
 | L5 平台实测 | 分别记录 iOS 和 Android 的 Facebook 客户端、桌面及移动浏览器结果；覆盖不同屏幕尺寸、慢网和网络中断、游戏内静音、已接入的社交功能，以及适用的广告和内购到账流程。 | 复用测试清单 §5.4–§5.7 的 TC 编号，列明设备与未覆盖平台。 |
 | L6 业务与权利 | 按平台要求核对企业验证；含内购时检查税务和收款资料配置；确认美术、音乐、音效及授权 IP 的使用权。 | 由可查看后台或授权材料的人确认，记录状态和证据位置。 |
 
-通用 QA 检查及其观察方法见 [游戏测试清单](GameTestingChecklist.md)。判定某项违反平台政策时，关联适用条款与实测证据；关键标准无法核实时，按提示词第 10 节处理。[ReviewPrompt.md](../prompts/ReviewPrompt.md)
+通用 QA 检查及其观察方法见 [游戏测试清单](GameTestingChecklist.md)。判定某项违反平台政策时，关联适用条款与实测证据；关键标准无法核实时，按提示词第 10 节处理。[候选规范](../prompts/ReviewPrompt.V1.1.0-rc.1.md) · [V1.0.0 基线](../prompts/ReviewPrompt.md)
 
 [quality]: https://developers.facebook.com/documentation/games/launch/reviews/quality-guidelines
 [policy]: https://developers.facebook.com/devpolicy
