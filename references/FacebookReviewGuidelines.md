@@ -40,6 +40,26 @@
 | A2 申请用途 | 对每项申请写明当前构建中使用它的功能、必要性和逐步验证方法。隐私政策链接须可访问，说明对应数据的用途。 | [Instant Games App Review，准备材料与常见拒审原因][app] |
 | A3 演示证据 | 逐项核对本次申请表的材料要求。游戏专页推荐截图或录屏，部分权限必需；通用 App Review 录屏指南要求演示本次申请的每项权限或功能。按实际审核流程提供可复走的演示。 | [游戏权限审核][app] · [通用录屏指南](https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings) |
 
+## Meta 公布的常见问题
+
+核对日期：2026-12-07。下表按官方资料整理，供提审前复查。“核验动作”是团队可执行的检查方法；具体审核影响取决于问题涉及整个提交还是某项权限申请。
+
+| 官方指出的问题 | 适用范围与影响 | 提审前核验动作 | 出处 |
+|---|---|---|---|
+| 审核人员无法进入应用 | 游戏或应用入口不可访问可导致整单被拒。 | 按送审说明从头进入目标构建，复核入口、账号条件和第一步可操作的画面。 | [通用常见问题][common] · [游戏审核][game] |
+| 录屏缺少某项权限的实际使用 | 通用 App Review 中，缺失演示的权限或功能可能无法获批。 | 逐项对照申请表与录屏，从玩家操作一直核对到功能生效。 | [通用常见问题][common] · [录屏指南][recordings] |
+| 提交仍在开发的版本 | 当应用明显未完成或仍在改动时，整次提交可能被拒。 | 按送审版本号复走主要入口，检查空页面、未完成按钮及占位内容。 | [通用常见问题][common] |
+| 提前申请未来才使用的权限 | 当前构建中没有使用场景，审核人员无法验证申请的必要性。 | 为每项申请找出当前构建中的真实入口与结果，只保留已上线到该构建的用途。 | [通用常见问题][common] · [游戏审核][game] |
+| Facebook Login 找不到或无法完成 | 适用于向玩家提供 Facebook Login 的应用，相关故障可导致整单被拒。 | 从未登录状态按说明走完整个登录和返回流程，核对可见入口及结果。 | [通用常见问题][common] |
+| 提供虚假 Facebook 账号 | 将虚假账号的登录资料提交给审核人员会导致拒审。 | 核实送审材料使用的账号类型和授权。涉及游戏进度时另行说明测试前置条件。 | [通用常见问题][common] |
+| 权限理由笼统，或审核员到不了功能入口 | 游戏权限审核可能无法确认该项权限的必要性或实际使用。 | 写清玩家为何需要该功能、入口和解锁条件。由另一名测试者按说明复走，必要时补充录屏或具有相应进度的授权测试账号。 | [游戏审核，Common Rejection Reasons][game] |
+| 隐私政策无法打开，或未说明数据用途 | 审核员无法核实游戏对所申请权限涉及的数据如何处理。 | 打开送审的隐私政策链接，将实际申请项、数据用途与公开说明逐项比对。 | [游戏审核，Common Rejection Reasons][game] |
+| 权限实际用途违反政策 | 即使功能可用，使用方式违规仍可导致权限申请被拒。 | 对照声明用途检查实际数据流向；对需后台佐证的处理行为请求相应证据。 | [游戏审核，Common Rejection Reasons][game] |
+
+[common]: https://developers.facebook.com/docs/app-review/submission-guide/common-mistakes
+[game]: https://developers.facebook.com/documentation/games/launch/reviews/app-review
+[recordings]: https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings
+
 ## 官方发布前检查表
 
 2026-12-07 核对时，导图保存的旧链接跳转至 Instant Games 文档首页。现行清单位于 Game Launch 页的 **Pre-Launch Checklist**，以下按现行正文归纳。提审前可先核验配置、素材和构建；审核通过状态在正式上线前核对。首次送审时尚待审批属于流程状态，单凭这一点不能判定游戏测试失败。[导图中的旧链接](https://developers.facebook.com/docs/games/build/instant-games/get-started/launch-checklist) · [现行官方清单][launch]
@@ -53,7 +73,7 @@
 | L5 平台实测 | 分别记录 iOS 和 Android 的 Facebook 客户端、桌面及移动浏览器结果；覆盖不同屏幕尺寸、慢网和网络中断、游戏内静音、已接入的社交功能，以及适用的广告和内购到账流程。 | 复用测试清单 §5.4–§5.7 的 TC 编号，列明设备与未覆盖平台。 |
 | L6 业务与权利 | 按平台要求核对企业验证；含内购时检查税务和收款资料配置；确认美术、音乐、音效及授权 IP 的使用权。 | 由可查看后台或授权材料的人确认，记录状态和证据位置。 |
 
-通用 QA 检查及其观察方法见 [游戏测试清单](GameTestingChecklist.md)。判定某项违反平台政策时，关联适用条款与实测证据；关键标准无法核实时，按提示词第 10 节处理。[候选规范](../prompts/ReviewPrompt.V1.1.0-rc.1.md) · [V1.0.0 基线](../prompts/ReviewPrompt.md)
+通用 QA 检查及其观察方法见 [游戏测试清单](GameTestingChecklist.md)。判定某项违反平台政策时，关联适用条款与实测证据；关键标准无法核实时，按提示词第 10 节处理。[当前规范](../prompts/ReviewPrompt.md) · [V1.0.0 基线](../prompts/archive/ReviewPrompt.V1.0.0.md)
 
 [quality]: https://developers.facebook.com/documentation/games/launch/reviews/quality-guidelines
 [policy]: https://developers.facebook.com/devpolicy
