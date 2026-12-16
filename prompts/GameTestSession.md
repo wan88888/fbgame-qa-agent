@@ -19,4 +19,4 @@
 6. **留下可比较的反馈。** 在本轮 `PromptValidation.md` 记录需人工提示的环节、可能的误判和候选改进，标记“待复核”。缺少人工功能清单时，将漏测情况记为“待人工对照”。按[验证记录模板](../templates/PromptValidation.md)在文末填写本样本的脱敏摘要。
 7. **交付结果。** 两类测试均附本地运行目录、TestReport.md、BugList.md、ZIP 下载和 HTML 预览链接，汇报新增缺陷分级与证据缺口。完整首轮给出整包结论（FAIL / INCONCLUSIVE / PASS）、决定性证据、影响放行的缺口及受阻或未测项。专项回归按原编号交付结论，汇报四类统计、未确认修复的原编号和下一步。
 
-每个测试会话只写本游戏的本地运行目录。共享的 `validation/ValidationSummary.md` 留到各会话完成后统一汇总。测试期间保留规范原文，不提交或推送 Git，也不执行正式送审。
+首轮测试和专项回归执行期间只写本游戏的本地运行目录，保留规范原文，不提交或推送 Git，也不执行正式送审。测试结束后收到“总结测试经验”时，转入[单次复盘](ValidationSummarySession.md#单次复盘)，按证据更新通用规范和变更记录。共享的 `validation/ValidationSummary.md` 留到多样本汇总时更新。

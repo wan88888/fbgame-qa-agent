@@ -68,6 +68,8 @@
 总结测试经验
 ```
 
+这条指令会自动对照现行规范，将有实测依据的新方法补入[测试清单](references/GameTestingChecklist.md)、通用提示词或交付模板，并写入[变更记录](CHANGELOG.md)。已有覆盖、游戏特例和待核实事项记在本轮 `PromptValidation.md`。重复复盘同一批证据不会重复追加条目。下次在本机开测时即可使用更新后的规范。[单次复盘流程](prompts/ValidationSummarySession.md#单次复盘)
+
 在保存了多款游戏记录的电脑上，填写本次要比较的匿名编号。
 
 ```text

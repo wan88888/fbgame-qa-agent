@@ -10,7 +10,9 @@
 
 ## 测试后复盘
 
-收到“总结测试经验”时，按[单次复盘](prompts/ValidationSummarySession.md#单次复盘)处理当前运行。收到“汇总测试经验”时，按[多样本汇总](prompts/ValidationSummarySession.md#多样本汇总)处理指定样本。两者默认只更新本地记录，仅在用户明确要求推送时同步脱敏汇总。
+收到“总结测试经验”时，执行[单次复盘](prompts/ValidationSummarySession.md#单次复盘)全部步骤。每次都核对现行规范，自动将有证据的新增通用经验去重、脱敏后写入对应清单、测试规范或模板，同步更新 `CHANGELOG.md`。已有覆盖或仅待核实的内容留在本轮记录。
+
+收到“汇总测试经验”时，按[多样本汇总](prompts/ValidationSummarySession.md#多样本汇总)处理指定样本。复盘和汇总默认在本地完成，提交或推送按用户当次明确要求执行。
 
 ## Chrome 窗口
 
