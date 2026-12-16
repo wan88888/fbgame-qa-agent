@@ -1,5 +1,7 @@
 # 游戏玩家页测试
 
+每次更新 `prompts/ReviewPrompt.md` 时，按 [Prompt 版本与归档](README.md#prompt-版本与归档)同步快照。`prompts/archive/` 只保留 V1.0.0 基线和当前最新版。历史版本按登记版本号从 Git 读取。
+
 收到“对以下新游戏执行提审前测试”时执行完整首轮；收到“回归测试验收缺陷清单”时执行原缺陷专项回归。两者都使用游戏名称、玩家入口和构建版本三项输入，按 [GameTestSession.md 的执行要求](prompts/GameTestSession.md#执行要求)开展。只提供三项且未指定任务类型时，仍默认完整首轮。
 
 ## 独立指令 · 生成研发修复包

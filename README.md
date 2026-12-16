@@ -1,6 +1,6 @@
 # Facebook Instant Games 提审前测试
 
-**Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)；历史报告按登记版本查[旧版归档](prompts/archive/)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
+**Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)，历史报告按[登记版本查阅规范](#prompt-版本与归档)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
 
 ## 开始一次测试
 
@@ -78,6 +78,13 @@
 ```
 
 默认只更新本地文件。需要将脱敏汇总发布到公开仓库时，按[汇总说明](prompts/ValidationSummarySession.md)追加推送指令。
+
+## Prompt 版本与归档
+
+[归档目录](prompts/archive/)只保留两份文件。固定基线为 `ReviewPrompt.V1.0.0.md`，最新版为 `ReviewPrompt.<当前版本>.md`，版本号取自 `prompts/ReviewPrompt.md` 文件头。
+
+- **查阅旧版。** 按测试登记的版本号匹配。当前版本读主文件，V1.0.0 读基线。其余版本通过[变更记录](CHANGELOG.md)的固定提交链接查阅。离线时可用 `git log --all --diff-filter=AM -- prompts/archive/ReviewPrompt.<版本号>.md` 查找提交，再用 `git show <提交号>:prompts/archive/ReviewPrompt.<版本号>.md` 读取。核实正文版本后再使用。缺少历史时标明缺口。
+- **更新最新版。** 升版前确认旧快照可从 Git 原样取回，并将指向它的文档链接改为对应提交的永久链接。若旧版仅在本机使用过，先将原文保存在对应的本地运行目录，历史复盘优先读取该副本。保留基线，按新版本号将更新后的主文件原样复制为新快照，核对内容一致后移除被替换的旧快照。确认目录仅有基线和最新版。单独调整测试清单或模板时沿用原版本。
 
 ## 查阅资料和结果
 
