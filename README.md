@@ -15,6 +15,8 @@
 构建版本：<版本号>
 ```
 
+每款游戏首轮都会逐项检查[团队提审前必检清单](references/GameTestingChecklist.md#团队提审前必检清单)，无需在提示词中另写 15 项。查看 `ReviewChecklist.md` 的 T01–T15 可追溯实测证据和待补验条件，`TestReport.md` 汇总五种状态。首轮另按游戏功能执行[历史拒审检查 H01–H13](references/GameTestingChecklist.md#团队历史回归检查)，在 `TestCases.md` 查看对应编号和证据。专项回归只检查受影响的项。
+
 ### 修复回归
 
 ```text
@@ -74,7 +76,7 @@
 总结测试经验
 ```
 
-这条指令会自动对照现行规范，将有实测依据的新方法补入[测试清单](references/GameTestingChecklist.md)、通用提示词或交付模板，并写入[变更记录](CHANGELOG.md)。已有覆盖、游戏特例和待核实事项记在本轮 `PromptValidation.md`。重复复盘同一批证据不会重复追加条目。下次在本机开测时即可使用更新后的规范。[单次复盘流程](prompts/ValidationSummarySession.md#单次复盘)
+这条指令会自动对照现行规范，将有实测依据的新方法补入[测试清单](references/GameTestingChecklist.md)、通用提示词或交付模板，并写入[变更记录](CHANGELOG.md)。已有覆盖、游戏特例和待核实事项记在本轮 `PromptValidation.md`。重复复盘同一批证据不会重复追加条目。复盘按[保护规则](prompts/ValidationSummarySession.md#团队必检项保护规则)在修改前后校验 T01–T15 和 H01–H13 原文，新方法在保护区外补充。下次在本机开测时即可使用更新后的规范。[单次复盘流程](prompts/ValidationSummarySession.md#单次复盘)
 
 在保存了多款游戏记录的电脑上，填写本次要比较的匿名编号。
 
