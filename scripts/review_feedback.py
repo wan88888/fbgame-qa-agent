@@ -1,0 +1,101 @@
+"""首轮定稿后只读核算人工对照。只输出计数，不输出原始证据。"""
+from __future__ import annotations
+
+import argparse
+import re
+from collections import Counter
+from pathlib import Path
+
+from build_repair_pack import LEVELS, check, fields, need, parse_bugs, read
+from review_run import table_rows
+
+REASONS = ("入口遗漏", "场景遗漏", "操作失败", "判定遗漏", "取证不足", "时间不足")
+VERDICTS = ("有效", "误报", "忽略", "待核", "条件不同")
+
+
+def ratio(a, b):
+    return f"{a}/{b}（{a/b:.2%}）" if b else "不适用"
+
+
+def ids(cell, seen, label):
+    if cell == "-":
+        return False
+    for code in cell.split("、"):
+        code = code.strip()
+        check(code and code != "-" and code not in seen, f"{label} 编号为空或重复")
+        seen.add(code)
+    return True
+
+
+def feedback(run):
+    task = fields(read(run, "TestTask.md"))
+    check(task.get("测试类型") == "完整提审", "仅核算完整首轮，旧格式需人工对照")
+    text = read(run, "PromptValidation.md")
+    section = text.partition("## 首轮缺陷对照")[2].partition("\n## ")[0]
+    meta = fields(section)
+    progress = meta.get("对照进度")
+    if progress == "待人工对照":
+        return "待人工对照，检出率未知"
+    check(progress in ("部分", "完整"), "缺少对照进度或本轮未使用 V2 对照表")
+    issues, regression = parse_bugs(read(run, "BugList.md"))
+    check(not regression, "专项回归不能混算")
+    ai, qa, tally = set(), set(), Counter()
+    for row in table_rows(section, "AI 编号", 7):
+        a, q, verdict, level, reason, dev, evidence = row
+        own, human = ids(a, ai, "AI"), ids(q, qa, "QA")
+        check(own or human, "缺少问题编号")
+        check(verdict in VERDICTS and dev in ("是", "否", "-"), "未知复核或研发复现状态")
+        need(evidence, "复核依据")
+        check(evidence != "-", "请引用人工复核依据")
+        check(verdict == "有效" or dev == "-", "仅统计有效问题的研发复现")
+        check(level in LEVELS or (level == "-" and verdict != "有效"), "请核对复核级别")
+        missed = verdict == "有效" and not own
+        check(reason in REASONS if missed else reason == "-", "请核对漏报主因")
+        tally[verdict] += 1
+        if own:
+            tally["AI" + verdict] += 1
+        if missed:
+            tally[reason] += 1
+        if verdict == "有效":
+            tally["双方" if own and human else ("仅AI" if own else "仅QA")] += 1
+            if level in ("P0", "P1"):
+                tally["严重"] += 1
+                tally["命中严重"] += own
+            if own:
+                tally["研发" + dev] += 1
+    check(ai <= issues.keys(), "对照表含首轮不存在的 AI 编号")
+    if progress == "完整":
+        count = meta.get("QA 原编号数", "")
+        check(count.isdecimal() and int(count) == len(qa), "请核对 QA 原编号数和逐项记录")
+        check(ai == issues.keys() and not tally["待核"], "首轮编号未列齐或有待核项，改为部分对照")
+    good = tally["AI有效"]
+    out = [f"对照进度 {progress} · AI 原编号未登记 {len(issues.keys() - ai)}",
+           "双方去重 · " + " · ".join(f"{k} {tally[k]}" for k in VERDICTS),
+           "已复核 AI 有效率 " + ratio(good, good + tally["AI误报"]),
+           "研发复现率（AI 有效项）" + ratio(tally["研发是"], tally["研发是"] + tally["研发否"])]
+    if progress == "完整":
+        out += [f"双方 {tally['双方']} · 仅 AI {tally['仅AI']} · 仅 QA {tally['仅QA']}",
+                "同条件检出率 " + ratio(good, tally["有效"]),
+                "P0/P1 检出率 " + ratio(tally["命中严重"], tally["严重"])]
+        seconds, features = meta.get("首轮总秒数"), meta.get("同条件功能")
+        if seconds != "-":
+            check(seconds and seconds.isdecimal() and int(seconds) > 0, "首轮总秒数须为正整数")
+            out.append(f"每小时有效 BUG {good*3600/int(seconds):.2f}")
+        if features != "-":
+            check(features and re.fullmatch(r"\d+/\d+", features), "功能数须填已实测数/应测数")
+            tested, total = map(int, features.split("/"))
+            check(tested <= total, "功能实测数超过应测数")
+            out.append("同条件功能覆盖率 " + ratio(tested, total))
+    else:
+        out.append("对照未完成，暂不计算整体检出率、功能覆盖率及每小时有效 BUG")
+    out.append("已确认漏报 · " + " · ".join(f"{k} {tally[k]}" for k in REASONS))
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    try:
+        print(feedback(parser.parse_args().run))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))

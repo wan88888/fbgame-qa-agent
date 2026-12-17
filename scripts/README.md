@@ -29,3 +29,36 @@ python3 scripts/build_repair_pack.py "<本轮运行目录>"
 ```bash
 python3 -B -m unittest discover -s tests -v
 ```
+
+## 开测登记
+
+以下辅助命令由 Codex 在根目录执行，不新增用户输入。仅用于当前版新轮次。三项齐备时立即读取 `date +%s` 并保留原值，先按 §1 算出两条截止线。用该秒数替换下方占位符，禁止在准备结束后重新取起点。
+
+```bash
+python3 -B scripts/review_run.py start --start <最初的Unix秒> --game "<游戏名>" --build "<本次构建>"
+```
+
+- 完整首轮自动生成并查重匿名号，已有指定编号用 `--sample "<编号>"`。专项回归先唯一定位首轮，再在同一命令追加 `--baseline "<首轮目录>"`，自动核对并沿用首轮样本、运行编号和原构建。用户指定时长时另加 `--minutes <总分钟数>`。
+- 命令按当前 Prompt 版本创建独立目录、七份记录和 Evidence，打印路径及计时。遇到已存在目录不会覆盖。入口由 Codex 在 TestTask 和 TestReport 补入脱敏描述，不传签名 URL。补齐环境、实际时刻和全部结果。按任务清理不适用模板和占位符。旧格式无法解析时沿用原登记和人工核对流程。补测、独立打包和复盘均不调用 start。
+
+## 实测统计
+
+```bash
+python3 -B scripts/review_run.py summary "<本轮运行目录>"
+```
+
+按 [V2 用例表](../templates/TestCases.md) 填写，单行示例仅演示格式。
+
+```text
+| TC-08 | 现场 | F-03 T07 H03 TC-05 | 同任务首胜后重玩，环境同 TestTask | 从结算页重玩该关 | 说明为首胜加 20，怀疑重玩多发 | 余额 100→100，无其他收支，下一关可点 | PASS | [重玩后](Evidence/repeat.png)，基数见 TC-05 |
+```
+
+脚本只读统计 TC、来源、执行率、T 结果、未引用 H 和 Evidence 下的 PNG、JPEG、WebP 文件数。表后补充细节用段落，可用同一编号引用。其他截图格式另核。按阶段填写每个 T 的结果和证据或缺口，专项回归删除不涉及的 T 行。脚本核对格式与部分缺项，无法认定 H 分支覆盖、证据真实性、适用性和放行。由 Codex 对照实际结果完成报告，随后照常运行修复包命令。辅助脚本无法运行时人工核对，禁止省略打包和交付复核。
+
+## 人工对照统计
+
+```bash
+python3 -B scripts/review_feedback.py "<首轮运行目录>"
+```
+
+仅在双方定稿后按[首轮质量对照](../references/StageAcceptance.md#首轮缺陷对照)填入 PromptValidation。支持当前版对照表和兼容的旧首轮记录。脚本不会读取外部人工清单或修改记录。只在本地核算，不对不完整反馈推算整体检出率。

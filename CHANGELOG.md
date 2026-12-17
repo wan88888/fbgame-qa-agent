@@ -1,5 +1,11 @@
 # 变更记录
 
+## V2.0.0（2026-12-17）
+
+- [首轮主动探索](prompts/ReviewPrompt.md#首轮主动探索)从第一局结合高影响风险做正常对照和现场变化。按[玩法与机制](references/exploration/README.md)选读，保留一次性机会。用末步达标、复活后再次失败和跨入口领奖检查是否记录对照、最终读数与缺证。保留时限、刷新、推关、T01–T15、H01–H13、放行和修复包流程。[上一版 rc.13](https://github.com/wan88888/fbgame-qa-agent/blob/b8b3aafe4bbcd19ebe897ea55c8169277a5cc207/prompts/archive/ReviewPrompt.V1.1.0-rc.13.md)
+- [登记与计数](scripts/README.md#开测登记)复用最初读钟值、七份模板和首轮来源。[用例表](templates/TestCases.md)改为每个判定一行，记录来源。用首轮、短时限、回归、缺行和重复编号复验，检查脚本不改原记录，首轮和回归包仍能生成。
+- [人工缺陷对照](references/StageAcceptance.md#首轮缺陷对照)增加漏报归因、有效率、检出率与效率核算。用部分反馈、条件不同、零缺陷和多个编号同义的样本复验。实际提升幅度待独立对照。
+
 ## V1.1.0-rc.13 候选版（2026-12-17）
 
 - 固定[团队提审前必检清单](references/GameTestingChecklist.md#团队提审前必检清单) T01–T15。完整首轮逐项取证，[检查表](templates/ReviewChecklist.md)与[报告](templates/TestReport.md)单列结果，按规范 §10 判定。历史 H 编号继续可查，相同场景共用 TC。复验时对照无排行榜、缺少 iOS 真机、已确认无广告领道具冷却三种情况，分别记录有据 N/A、BLOCKED、FAIL，检查阶段性报告也有 15 项。[上一版 rc.12](https://github.com/wan88888/fbgame-qa-agent/blob/19dbfdcc311150fa28ae6f761162f6a997768d2d/prompts/archive/ReviewPrompt.V1.1.0-rc.12.md)

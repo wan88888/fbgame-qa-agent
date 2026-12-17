@@ -1,0 +1,201 @@
+"""Run the real CLI against isolated copies of the current templates."""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EPOCH = 1797500000
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for folder in ("scripts", "templates", "prompts"):
+            shutil.copytree(ROOT / folder, self.root / folder)
+
+    def command(self, *args, error=""):
+        result = subprocess.run([sys.executable, "-B", *args], cwd=self.root,
+                                text=True, capture_output=True)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def start(self, *extra, epoch=EPOCH, build="1", error=""):
+        out = self.command("scripts/review_run.py", "start", "--game", "测试 game",
+                           "--build", build, "--start", str(epoch), *extra, error=error)
+        if not error:
+            return self.root / out.splitlines()[0]
+
+    def assert_times(self, run, start, stop, end):
+        task = (run / "TestTask.md").read_text()
+        stamps = re.findall(r"\d{4}-\d\d-\d\dT\S+", task)
+        self.assertEqual([datetime.fromisoformat(x).timestamp() for x in stamps],
+                         [start, start + stop, start + end])
+
+    def test_start_and_deadlines(self):
+        run = self.start("--sample", "ABC")
+        self.assert_times(run, EPOCH, 1500, 1800)
+        self.assertEqual(len(list(run.glob("*.md"))), 7)
+        self.assertTrue((run / "Evidence").is_dir())
+        self.assertIn("测试-game/", (run / "TestReport.md").read_text())
+        self.assertNotIn("## 历史缺陷回归", (run / "BugList.md").read_text())
+        self.assertIn("ABC / 完整提审", (run / "TestTask.md").read_text())
+        self.assertIn("样本 ABC", (run / "PromptValidation.md").read_text())
+        self.start("--sample", "abc", epoch=EPOCH + 1, error="已有同编号")
+        self.start(error=run.name)
+        self.start("--minutes", "0", error="时限")
+        short = self.start("--minutes", "12", epoch=EPOCH + 1)
+        self.assert_times(short, EPOCH + 1, 480, 720)
+
+    def test_team_and_exploration_links(self):
+        check = subprocess.run([sys.executable, "-B", "scripts/check_team_checks.py"],
+                               cwd=ROOT, text=True, capture_output=True)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        guides = ROOT / "references/exploration"
+        self.assertIn("../references/exploration/README.md", (ROOT / "prompts/ReviewPrompt.md").read_text())
+        index = (guides / "README.md").read_text()
+        for path in guides.glob("*.md"):
+            if path.name != "README.md":
+                self.assertIn(f"({path.name})", index)
+            for target in re.findall(r"\]\(([^)]+)\)", path.read_text()):
+                self.assertTrue((guides / target.split("#")[0]).is_file(), target)
+
+    def test_current_archive(self):
+        body = (ROOT / "prompts/ReviewPrompt.md").read_bytes()
+        version = re.search(r"Prompt 版本 (V[\w.-]+)", body.decode())[1]
+        archive = ROOT / "prompts/archive"
+        latest = archive / f"ReviewPrompt.{version}.md"
+        self.assertEqual(set(archive.glob("*.md")), {archive / "ReviewPrompt.V1.0.0.md", latest})
+        self.assertEqual(body, latest.read_bytes())
+        self.assertIn("validation/" + version + "/", body.decode())
+
+    def finish_zero(self, run, reg=False):
+        bugs = run / "BugList.md"
+        text = bugs.read_text().split("\n## BUG-")[0] + "\n本轮零新增\n"
+        if reg:
+            text += "\n## 历史缺陷回归\n首轮无待回归缺陷\n"
+        bugs.write_text(text)
+        report = run / "TestReport.md"
+        text = report.read_text()
+        text = re.sub(r"(?m)^\| \{\{数量\}\}.*(独立新增|首轮原缺陷).*", "| 0 | 0 | 0 | 0 | 0 |", text)
+        text = text.replace("{{FAIL / INCONCLUSIVE / PASS，实测后选一项}}", "INCONCLUSIVE")
+        report.write_text(re.sub(r"\{\{.*?\}\}", "待补验", text))
+        self.command("scripts/build_repair_pack.py", run)
+        with zipfile.ZipFile(next(run.glob("*.zip"))) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(len(z.namelist()), 1)
+            self.assertIn("INCONCLUSIVE", z.read(z.namelist()[0]).decode())
+        self.assertIn("[ZIP 下载]", report.read_text())
+
+    def test_generated_records_pack_and_regress(self):
+        first = self.start("--sample", "original")
+        self.finish_zero(first)
+        original = (first / "TestReport.md").read_bytes()
+        second = self.start("--baseline", first, epoch=EPOCH + 3600, build="2")
+        self.assert_times(second, EPOCH + 3600, 600, 900)
+        task = (second / "TestTask.md").read_text()
+        self.assertIn("original / 专项回归", task)
+        self.assertIn("| 原构建 | 1 |", task)
+        self.assertIn("## 历史缺陷回归", (second / "BugList.md").read_text())
+        # Only involved T items belong in a targeted regression.
+        review = second / "ReviewChecklist.md"
+        review.write_text(re.sub(r"(?m)^\| T(?!07).*", "", review.read_text()).replace(
+            "NOT TESTED | | |", "BLOCKED | 无存档 | 待准备进度 |"))
+        cases = second / "TestCases.md"
+        cases.write_text(cases.read_text() +
+                         "| TC-01 | 回归 | T07 H03 | 续局 | 返回 | 原进度 | 无存档 | BLOCKED | 补验 |\n")
+        summary = self.command("scripts/review_run.py", "summary", second)
+        self.assertIn("T BLOCKED T07", summary)
+        self.assertIn("回归 0/1", summary)
+        self.finish_zero(second, reg=True)
+        self.assertEqual(original, (first / "TestReport.md").read_bytes())
+        self.command("scripts/review_feedback.py", second, error="仅核算完整首轮")
+        self.start("--baseline", second, epoch=EPOCH + 7200, error="须指定同名游戏")
+
+    def test_summary_and_missing_rows(self):
+        run = self.start()
+        cases = run / "TestCases.md"
+        review = run / "ReviewChecklist.md"
+        status = ["PASS", "FAIL", "NOT TESTED", "BLOCKED", "N/A"]
+        lines = [rf"| TC-0{i} | 现场 | H03 T07 | 局中 | 操作 | 依据 | 前\|后 | {s} | 证据或缺口 |"
+                 for i, s in enumerate(status)]
+        cases.write_text(cases.read_text() + "\n".join(lines) + "\n")
+        review.write_text(review.read_text().replace("NOT TESTED | | |", "NOT TESTED | | 未及验证，需补测 |"))
+        (run / "Evidence/a.PNG").touch()
+        (run / "Evidence/log.txt").touch()
+        (run / "copy.png").touch()
+        args = ("scripts/review_run.py", "summary", run)
+        out = self.command(*args)
+        self.assertIn("2/4（50.00%）", out)
+        self.assertIn("NOT TESTED 15", out)
+        self.assertIn("现场 2/5", out)
+        self.assertIn("归档截图 1", out)
+        self.assertNotIn("H03", out)
+        self.assertIn("H13", out)
+        original = cases.read_text()
+        cases.write_text(original + lines[0])
+        self.command(*args, error="重复用例")
+        cases.write_text(original.replace("H03", "H14"))
+        self.command(*args, error="未知历史编号")
+        cases.write_text(original.rstrip().rstrip("|"))
+        self.command(*args, error="请核对首尾竖线")
+        cases.write_text(original)
+        review.write_text(re.sub(r"(?m)^\| T13 .*", "", review.read_text()))
+        self.command(*args, error="缺必检行")
+
+    def test_feedback(self):
+        run = self.start()
+        args = ("scripts/review_feedback.py", run)
+        self.assertIn("待人工对照", self.command(*args))
+        bugs = run / "BugList.md"
+        body = bugs.read_text().split("\n## BUG-")[0]
+        for n in range(1, 5):
+            body += f"""## BUG-0{n} · 用例
+| 严重程度 | P1 |
+| 复现步骤 | 操作 |
+| 预期结果 | 结果 |
+| 实际结果 | 异常 |
+| 实测复现率 | 1/1 |
+| 修复建议 | 建议 |
+"""
+        bugs.write_text(body)
+        data = run / "PromptValidation.md"
+        original = data.read_text().replace("首轮总秒数 | -", "首轮总秒数 | 1800")
+        original = original.replace("同条件功能 | -", "同条件功能 | 7/10")
+
+        def record(detail, progress="完整", qa_count=3):
+            text = original.replace("对照进度 | 待人工对照", "对照进度 | " + progress)
+            text = text.replace("QA 原编号数 | -", f"QA 原编号数 | {qa_count}")
+            data.write_text(text.replace("\n## 样本", detail + "\n## 样本"))
+        details = """| BUG-01、BUG-02 | Q-1 | 有效 | P1 | - | 是 | 1 |
+| - | Q-2 | 有效 | P0 | 取证不足 | - | 2 |
+| - | Q-3 | 条件不同 | P1 | - | - | 3 |
+| BUG-03 | - | 误报 | - | - | - | 4 |
+"""
+        record(details, "部分")
+        self.assertIn("暂不计算整体检出率", self.command(*args))
+        record(details)
+        self.command(*args, error="首轮编号未列齐")
+        record(details + "| BUG-04 | - | 忽略 | - | - | - | 5 |\n")
+        out = self.command(*args)
+        for value in ("有效率 1/2", "同条件检出率 1/2", "P0/P1 检出率 1/2",
+                      "取证不足 1", "每小时有效 BUG 2.00", "覆盖率 7/10", "忽略 1"):
+            self.assertIn(value, out)
+        record(details + details)
+        self.command(*args, error="重复")
+        bugs.write_text("本轮零新增\n")
+        record("")
+        self.command(*args, error="QA 原编号数")
+        record("", qa_count=0)
+        self.assertIn("同条件检出率 不适用", self.command(*args))
