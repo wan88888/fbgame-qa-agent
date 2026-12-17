@@ -80,6 +80,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(body, latest.read_bytes())
         self.assertIn("validation/" + version + "/", body.decode())
 
+    def test_explore_is_blind_read_only_and_distinguishes_controls(self):
+        run = self.start()
+        features = run / "FeatureList.md"
+        features.write_text(features.read_text() + """
+| F-01 | private-marker | 结算 | 是 | TC-01 | 【一次性】 |
+| F-02 | 任务 | 首页 | 是 | TC-02 | 【待复核】 |
+| F-03 | 道具 | 商店 | 否 | TC-03 | 【可回访】 |
+| F-04 | 新功能 | 无 | 否 | 无 | 【待解锁】 |
+| F-05 | 成就 | 无 | 否 | TC-99 | 【受阻】 |
+""")
+        cases = run / "TestCases.md"
+        cases.write_text(cases.read_text() + """
+| TC-01 | 常规 | F-01 | 结算 | 领取 | +5 | +5 | PASS | 前后余额 |
+| TC-02 | 现场 | F-02 TC-01 | 结算 | 重试 | +0 | +5 | FAIL | 待复核 |
+| TC-03 | 专项 | F-03 | 道具 | 使用 | 减少 | 未及 | NOT TESTED | 重进 |
+| TC-04 | 现场 | F-09 | 资源 | 使用 | -1 | -2 | FAIL | BUG-001 |
+| TC-05 | 常规 | F-05 | 成就 | 打开 | 可用 | 无资格 | BLOCKED | 达成 |
+""")
+        (run / "BugList.md").unlink()
+        (run / "PromptValidation.md").unlink()
+        snapshot = {p: p.read_bytes() for p in run.rglob("*") if p.is_file()}
+        out = self.command("scripts/review_run.py", "explore", run)
+        self.assertEqual(snapshot, {p: p.read_bytes() for p in run.rglob("*") if p.is_file()})
+        self.assertNotIn("private-marker", out)
+        self.assertLess(out.index("一次性 F-01"), out.index("可回访 F-03"))
+        for line in ("待复核 F-02", "未见可判定用例 F-03", "核对同行是否已有正常对照 TC-04",
+                     "失败待核对归因或关联 TC-02", "检查是否还需边界或冲突对照 F-01",
+                     "待解锁 F-04", "受阻 F-05", "BLOCKED TC-05", "关联 TC 缺失 F-05", "功能清单缺编号 F-09"):
+            self.assertIn(line, out.splitlines())
+        task = run / "TestTask.md"
+        task.write_text(task.read_text().replace("完整提审", "专项回归"))
+        features.unlink()
+        out = self.command("scripts/review_run.py", "explore", run)
+        self.assertIn("专项回归", out)
+        self.assertIn("BLOCKED TC-05", out)
+        self.assertNotIn("F-", out)
+
     def finish_zero(self, run, reg=False):
         bugs = run / "BugList.md"
         text = bugs.read_text().split("\n## BUG-")[0] + "\n本轮零新增\n"
@@ -136,7 +173,14 @@ class WorkflowTests(unittest.TestCase):
         (run / "Evidence/log.txt").touch()
         (run / "copy.png").touch()
         args = ("scripts/review_run.py", "summary", run)
+        timeline = run / "tab-events.jsonl"
+        timeline.write_text('{"event":"busy"}\n{"event":"interrupted"}\n'
+                            '{"event":"sample","frames":[{},{}],"parallel":true,'
+                            '"active":false,"hints":["sampling-gap"]}\n')
         out = self.command(*args)
+        self.assertIn("并行 1 批，后台或焦点未核 1 批，采样受限 1 批，争用 1 次，中断 1 次", out)
+        timeline.write_text('{"event":')
+        self.assertIn("采样记录不完整", self.command(*args))
         self.assertIn("2/4（50.00%）", out)
         self.assertIn("NOT TESTED 15", out)
         self.assertIn("现场 2/5", out)

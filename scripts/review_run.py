@@ -1,13 +1,18 @@
-"""新轮次登记与只读计数。复用修复包的 Markdown 解析规则。"""
+"""新轮次登记、探索缺口与只读计数。复用修复包的 Markdown 解析规则。"""
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import platform
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,6 +21,78 @@ from build_repair_pack import MIME, check, fields, load_run, need, read, rows, s
 ROOT = Path(__file__).resolve().parents[1]
 STATES = ("PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A")
 SOURCES = ("常规", "专项", "现场", "回归")
+RECORDS = {"TestTask.md", "FeatureList.md", "TestCases.md", "ReviewChecklist.md",
+           "BugList.md", "TestReport.md", "PromptValidation.md"}
+MODES = {"enhanced": "增强", "single": "单帧", "observe-only": "只观察", "blocked": "阻塞"}
+LOCAL_RESULTS = {
+    "Python": ("可用", "版本过低"), "七份记录": ("已生成",), "Evidence": ("可写", "不可写"),
+    "截图解码工具": ("Pillow", "magick", "sips", "未找到"),
+    "辅助模块": ("可读", "缺失或不可读"),
+    "终端 Node": ("未找到", "余量不足", "探测超时", "无法启动", "内置依赖可用", "内置依赖未通过"),
+}
+
+
+def terminal_node(stop):
+    """Check only Node's built-ins, never attach to a browser or open the live lock table."""
+    node = shutil.which("node")
+    if not node:
+        return "未找到"
+    remaining = (stop - datetime.now(timezone.utc)).total_seconds()
+    if remaining < 1:
+        return "余量不足"
+    probe = """
+        import { DatabaseSync } from 'node:sqlite'
+        import { inflateSync } from 'node:zlib'
+        import { randomUUID } from 'node:crypto'
+        import { setTimeout } from 'node:timers/promises'
+        const db = new DatabaseSync(':memory:')
+        db.prepare('SELECT 1').get()
+        db.close()
+    """
+    try:
+        result = subprocess.run(
+            [node, "--input-type=module", "-e", probe],
+            env={k: v for k, v in os.environ.items() if k != "NODE_OPTIONS"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=1, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "探测超时"
+    except OSError:
+        return "无法启动"
+    return "内置依赖可用" if result.returncode == 0 else "内置依赖未通过"
+
+
+def preflight(run, stop):
+    """Local startup checks are diagnostic. Only the desktop session can verify tab ownership."""
+    try:
+        with tempfile.TemporaryFile(dir=run / "Evidence") as probe:
+            probe.write(b"qa")
+            probe.flush()
+        evidence = "可写"
+    except OSError:
+        evidence = "不可写"
+    try:
+        modules = all(read(ROOT / "scripts", filename).strip() for filename in (
+            "tab_session.mjs", "tab_leases.mjs", "tab_frames.mjs"))
+    except (OSError, ValueError):
+        modules = False
+    try:
+        from PIL import Image  # noqa: F401 - same import as build_repair_pack.check_image
+        decoder = "Pillow"
+    except (ImportError, OSError):
+        decoder = next((exe for exe in ("magick", "sips") if shutil.which(exe)), "未找到")
+    return {
+        "Python": "可用" if sys.version_info >= (3, 9) else "版本过低",
+        "七份记录": "已生成", "Evidence": evidence, "截图解码工具": decoder,
+        "辅助模块": "可读" if modules else "缺失或不可读", "终端 Node": terminal_node(stop),
+    }
+
+
+def print_preflight(checks):
+    print("本地自检 · " + " · ".join(f"{key} {checks[key]}" for key in LOCAL_RESULTS))
+    if checks["截图解码工具"] == "未找到" or checks["Evidence"] != "可写":
+        print("请先核实取证和打包能力，不能省略截图校验或交付复核")
 
 
 def deadlines(epoch, minutes):
@@ -86,12 +163,21 @@ def create(args):
             content = content.partition("## 历史缺陷回归")[0].rstrip() + "\n"
         content = re.sub(r"\{\{(.*?)\}\}", lambda m: values.get(m[1].split("，")[0], m[0]), content)
         files[path.name] = content.replace("](../prompts/", "](../../../../prompts/")
-    check(len(files) == 7, "请核对七份模板")
+    check(files.keys() == RECORDS, "请核对七份模板")
     run.mkdir(parents=True, exist_ok=False)
     (run / "Evidence").mkdir()
     for name, content in files.items():
         (run / name).write_text(content, encoding="utf-8")
     print(run.relative_to(ROOT), mode, sample, timing, sep="\n")
+    checks = preflight(run, stop)
+    print_preflight(checks)
+    print("由 Codex 核实绑定、独占和前台，直接使用获准的桌面工具。项目脚本只处理数据。"
+          "增强不可用时按 V2.0 安全降级，禁止绕过互斥与时限")
+    try:
+        (run / "preflight.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n",
+                                            encoding="utf-8")
+    except OSError:
+        print("无法归档自检结果，沿用原运行目录和时限，人工注明缺口")
 
 
 def table_rows(text, header, width):
@@ -120,6 +206,137 @@ def counts(label, statuses):
         codes = [code for code, status in statuses.items() if status == key]
         if codes:
             print(label, key, "、".join(codes))
+
+
+def explore(run):
+    """Read only this round's register. No historical results or game-specific instructions."""
+    mode = fields(read(run, "TestTask.md")).get("测试类型")
+    check(mode in ("完整提审", "专项回归"), "请核对测试类型")
+    groups = defaultdict(list)
+    cases = {}
+    for row in table_rows(read(run, "TestCases.md"), "TC 编号", 9):
+        code, source, status = row[0], row[1], row[7]
+        check(re.fullmatch(r"TC-\d+", code) and code not in cases, "请核对 TC 编号")
+        check(source in SOURCES and status in STATES, f"{code} 来源或状态错误")
+        cases[code] = row
+        if status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
+            groups["失败待核对归因或关联"].append(code)
+        elif status in ("BLOCKED", "NOT TESTED"):
+            groups[status].append(code)
+
+    def show(label):
+        if groups[label]:
+            print(label, "、".join(groups[label]))
+
+    if mode == "专项回归":
+        print("专项回归仅核对原编号、正常对照及相邻路径")
+        for label in ("失败待核对归因或关联", "NOT TESTED", "BLOCKED"):
+            show(label)
+        return
+
+    links = defaultdict(set)
+    for tc, row in cases.items():
+        for feature in re.findall(r"(?<![A-Za-z0-9])F-\d+(?![A-Za-z0-9])", row[2]):
+            links[feature].add(tc)
+    features = set()
+    for row in rows(read(run, "FeatureList.md")):
+        if not row or not re.fullmatch(r"F-\d+", row[0]):
+            continue
+        code = row[0]
+        check(len(row) == 6 and code not in features, f"请核对功能行 {code}")
+        features.add(code)
+        linked = links[code] | set(re.findall(r"TC-\d+", row[4]))
+        if linked - cases.keys():
+            groups["关联 TC 缺失"].append(code)
+        # Only explicit current tags indicate an opportunity or a blocked path.
+        # Do not infer reachability or success from the name of a feature.
+        for tag in ("一次性", "待复核", "可回访", "待解锁", "受阻"):
+            if f"【{tag}】" in row[5]:
+                groups[tag].append(code)
+        if code in groups["待解锁"] or code in groups["受阻"]:
+            continue
+        done = [cases[tc] for tc in sorted(linked & cases.keys()) if cases[tc][7] in ("PASS", "FAIL")]
+        if not done:
+            if not linked or not all(tc in cases and cases[tc][7] == "N/A" for tc in linked):
+                groups["未见可判定用例"].append(code)
+        elif not any(case[1] in ("现场", "专项") for case in done):
+            groups["检查是否还需边界或冲突对照"].append(code)
+    for tc, row in cases.items():
+        if row[1] != "现场" or row[7] not in ("PASS", "FAIL"):
+            continue
+        controls = set(re.findall(r"TC-\d+", row[2])) - {tc}
+        if not any(ref in cases and cases[ref][7] in ("PASS", "FAIL") for ref in controls):
+            groups["核对同行是否已有正常对照"].append(tc)
+    for code in sorted(links.keys() - features):
+        groups["功能清单缺编号"].append(code)
+    print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
+    for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
+                  "NOT TESTED", "检查是否还需边界或冲突对照", "核对同行是否已有正常对照",
+                  "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
+        show(label)
+
+
+def sampling_summary(run):
+    if (run / "preflight.json").exists():
+        try:
+            checks = json.loads(read(run, "preflight.json"))
+            check(all(checks[key] in options for key, options in LOCAL_RESULTS.items()), "自检字段无效")
+            print_preflight(checks)
+        except (OSError, ValueError, KeyError, TypeError):
+            print("本地自检记录不完整，请核实实际环境")
+    source = run / "tab-events.jsonl"
+    if not source.exists():
+        print("无桌面采样记录，请核实本轮实际取证方式")
+        return
+    counts = Counter()
+    current = None
+    try:
+        for line in read(run, source.name).splitlines():
+            event = json.loads(line)
+            kind = event["event"]
+            check(kind in ("preflight", "sample", "busy", "interrupted", "reserve", "verified"), "未知采样记录")
+            counts[kind] += 1
+            if kind == "reserve" and event.get("handoff") is True:
+                counts["handoff"] += 1
+            if kind == "interrupted" and event.get("pending") is True:
+                counts["pending"] += 1
+            if kind == "preflight":
+                current = event["mode"]
+                check(current in MODES, "未知桌面自检结果")
+                counts[current] += 1
+            if kind == "sample":
+                sample_mode = event.get("mode")
+                if sample_mode is not None:
+                    check(sample_mode in MODES, "未知采样模式")
+                    counts["单帧"] += sample_mode == "single"
+                check(isinstance(event["frames"], list) and event["frames"], "没有采样帧")
+                check(isinstance(event["parallel"], bool) and isinstance(event["active"], bool)
+                      and isinstance(event["hints"], list), "采样字段无效")
+                counts["parallel"] += bool(event["parallel"])
+                counts["background"] += not event["active"]
+                counts["frames"] += len(event["frames"])
+                counts["gaps"] += bool(set(event["hints"]) & {
+                    "sampling-gap", "sample-truncated", "slow-capture"
+                })
+    except (OSError, KeyError, ValueError, TypeError):
+        print("采样记录不完整，请人工核实并行与取证缺口")
+        return
+    if current:
+        print(f"桌面自检最近为{MODES[current]} · " +
+              " · ".join(f"{label} {counts[key]} 次" for key, label in MODES.items()))
+    else:
+        print("无桌面自检记录，不能判定增强能力已启用")
+    if not counts["sample"]:
+        print("无采样批次，请核实本轮实际取证方式")
+    if counts["单帧"]:
+        print(f"单帧降级采样 {counts['单帧']} 批")
+    if counts["reserve"] or counts["verified"]:
+        print(f"前台独占 {counts['reserve']} 次，其中需交接 {counts['handoff']} 次，"
+              f"操作前核对 {counts['verified']} 次，核对后中断 {counts['pending']} 次。"
+              "不据此计算实际操作或刷新次数")
+    print(f"采样 {counts['sample']} 批，共 {counts['frames']} 帧（归档数另计），"
+          f"并行 {counts['parallel']} 批，后台或焦点未核 {counts['background']} 批，"
+          f"采样受限 {counts['gaps']} 批，争用 {counts['busy']} 次，中断 {counts['interrupted']} 次")
 
 
 def summary(run):
@@ -169,6 +386,7 @@ def summary(run):
         print("现场探索无可判定结果，请核实风险组合或说明未验原因")
     counts("T", team)
     print("未引用 H，按本轮范围确认适用性，引用不代表通过", sorted(valid_h - history))
+    sampling_summary(run)
     evidence = run / "Evidence"
     check(evidence.is_dir(), "缺少 Evidence 目录")
     print("归档截图", sum(p.is_file() and not p.is_symlink() and p.suffix.lower() in MIME
@@ -186,10 +404,13 @@ def main():
     new.add_argument("--baseline", type=Path, help="仅专项回归，填写已确定的首轮目录")
     new.add_argument("--sample")
     commands.add_parser("summary", help="只读计数").add_argument("run", type=Path)
+    commands.add_parser("explore", help="只读本轮探索缺口").add_argument("run", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "start":
             create(args)
+        elif args.action == "explore":
+            explore(args.run)
         else:
             summary(args.run)
     except (OSError, ValueError, OverflowError) as exc:

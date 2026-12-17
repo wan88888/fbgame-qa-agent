@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><title>Tab isolation check</title>
+<style>body {margin:0}main {width:320px;height:200px;color:white;font:32px sans-serif;padding:10px}button {font:20px sans-serif}</style>
+<main><div></div><button>计数 +1</button> <button>短暂黑屏</button></main>
+<button id="badge">切换通知</button>
+<button id="move">移动玩家区</button>
+<button id="blank">切换黑屏</button>
+<script>
+const id = location.hash.slice(1)
+const color = {A:'#1d4777', B:'#805331', C:'#006359'}[id]
+const title='QA-' + id + ' | Facebook'
+document.title=title
+const main = document.querySelector('main')
+main.style.background = color
+document.querySelector('#badge').onclick=()=>{document.title=document.title===title?'(1) '+title:title}
+document.querySelector('#move').onclick=()=>{main.style.marginLeft=main.style.marginLeft?'':'32px'}
+document.querySelector('#blank').onclick=()=>{
+  main.style.opacity=main.style.opacity?'':'0'
+  document.body.style.background=main.style.opacity?'black':'white'
+}
+let count = 0
+function draw() { document.querySelector('div').textContent = id + ' · ' + count }
+draw()
+document.querySelector('button').onclick = () => { count++; draw() }
+document.querySelectorAll('button')[1].onclick = () => {
+  main.style.opacity = 0
+  document.body.style.background = 'black'
+  setTimeout(() => { main.style.opacity = 1; document.body.style.background = 'white' }, 950)
+}
+</script></html>
