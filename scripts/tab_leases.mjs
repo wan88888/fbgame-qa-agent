@@ -10,7 +10,7 @@ const digest = value => createHash('sha256').update(value).digest('hex')
 // Share the project registry even when desktop workers have different TMPDIRs.
 const validation = fileURLToPath(new URL('../validation/', import.meta.url))
 const mainDir = join(validation,'.tab-sessions')
-export const version = 'V2.2.1'
+export const version = 'V2.2.2'
 const SESSION = 120_000
 const TURN_SECONDS = 15
 const WAIT = 30_000

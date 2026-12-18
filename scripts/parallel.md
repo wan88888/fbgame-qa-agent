@@ -1,6 +1,6 @@
 # 三会话共用一个 Chrome 窗口
 
-V2.2.1 中三个 ChatGPT（Codex）会话打开同一个本地项目，各自认领一个不同游戏的玩家标签和独立运行目录。三项输入和七份记录不变。切换版本前结束旧会话，不混用不同项目副本或旧版模块。独立打包和复盘不申请前台。
+V2.2.2 中三个 ChatGPT（Codex）会话打开同一个本地项目，各自认领一个不同游戏的玩家标签和独立运行目录。三项输入和七份记录不变。切换版本前结束旧会话，不混用不同项目副本或旧版模块。独立打包和复盘不申请前台。
 
 ## 谁来操作
 
@@ -16,7 +16,7 @@ ChatGPT 通过获准的 Computer Use 工具直接观察、截图、决策并操�
 
 ~~~js
 const {register, version} = await import(moduleFileURL)
-if (version !== 'V2.2.1') throw Error('请核对项目目录和版本')
+if (version !== 'V2.2.2') throw Error('请核对项目目录和版本')
 const lease = register({id: stableId, run: runPath, title: boundTitle, url: boundURL})
 ~~~
 

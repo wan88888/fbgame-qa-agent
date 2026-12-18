@@ -22,7 +22,7 @@ function project(t) {
   const module=pathToFileURL(script).href
   const ids=['A','B','C']
   for (const id of ids) {
-    const run=join(dir,'validation','V2.2.1',id,'task')
+    const run=join(dir,'validation','V2.2.2',id,'task')
     mkdirSync(join(run,'Evidence'),{recursive:true})
     writeFileSync(join(run,'TestTask.md'),'fixture')
     mkdirSync(join(dir,id))
@@ -33,10 +33,10 @@ function project(t) {
 test('the project registry rejects aliases, ambiguous identities and incomplete runs',async t=>{
   const {dir,module}=project(t)
   const {register,version}=await import(module)
-  assert.equal(version,'V2.2.1')
+  assert.equal(version,'V2.2.2')
   const run=join(dir,'validation',version,'A','task')
   const alias=join(dir,'alias')
-  symlinkSync(run,alias,'dir')
+  symlinkSync(run,alias,process.platform==='win32' ? 'junction' : 'dir')
   const options={id:'tab1',run,title:'A',url:'demo-A'}
   const held=register(options)
   try {
@@ -72,7 +72,7 @@ test('three separate processes compete, one foreground lease, FIFO handoff to bo
     })
     process.send('ready')`
   const jobs=ids.map(id=>spawn(process.execPath,['--input-type=module','-e',program,id,
-    join(dir,'validation','V2.2.1',id,'task')],
+    join(dir,'validation','V2.2.2',id,'task')],
     {env:{...process.env,TMPDIR:join(dir,id)},stdio:['ignore','ignore','inherit','ipc']}))
   t.after(()=>jobs.forEach(p=>{ if(p.exitCode===null)p.kill() }))
   const receive=p=>Promise.race([once(p,'message').then(([msg])=>msg),

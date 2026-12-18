@@ -1,5 +1,12 @@
 # 变更记录
 
+## V2.2.2（2026-12-18）
+
+- 增加[最短有效观察时间](prompts/ReviewPrompt.md#最短有效观察时间)。秒级倒计时每个场景通常观察 5–10 秒，疑似停滞时延至总计 10–15 秒。按钮、广告后首击和奖励按实际结果及时结束观察。首轮与回归区分取证耗时和必要的时间触发条件。
+- 首轮、专项回归和同轮补测继续默认不限总时间。新增[长时间等待决策](prompts/ReviewPrompt.md#长时间等待决策)，按 30 秒、90 秒和 3 分钟安排观察、穿插测试和回访。仅剩长等待时默认记录缺口并交付，保留用户明确要求和必要观察判据。
+- 分开记录计时显示与到期发放。原缺陷涉及到期结果时，缺少有效样本仍记阻塞。同步更新执行说明、清单、用例和报告模板，团队必检项及放行要求不变。
+- [V2.2.1 规范快照](https://github.com/wan88888/fbgame-qa-agent/blob/eab29a6488158088f94039c7ebb6ef5af46f921b/prompts/archive/ReviewPrompt.V2.2.1.md) 的 SHA-256 为 `529de1acec86c19f8fcea355fa92a099eb0aa57e852357f4fb8cb5ecf0ef4c10`。
+
 ## V2.2.1（2026-12-18）
 
 - ChatGPT 通过 Computer Use 直接观察、取证和操作 Chrome。移除原会话和画面分析模块，仅保留 [tab_leases.mjs](scripts/tab_leases.mjs) 本地排队、标签与运行目录互斥和交接。三个会话按[同窗三标签](scripts/parallel.md)操作，不增加付费 API。
