@@ -37,15 +37,20 @@ class WorkflowTests(unittest.TestCase):
         if not error:
             return self.root / out.splitlines()[0]
 
-    def assert_times(self, run, start, stop, end):
+    def assert_times(self, run, start, stop=None, end=None):
         task = (run / "TestTask.md").read_text()
         stamps = re.findall(r"\d{4}-\d\d-\d\dT\S+", task)
         self.assertEqual([datetime.fromisoformat(x).timestamp() for x in stamps],
-                         [start, start + stop, start + end])
+                         [start] if stop is None else [start, start + stop, start + end])
+        if stop is None:
+            self.assertIn("默认不限时", task)
+            self.assertNotIn("停止实测", task)
+            self.assertNotIn("交付截止", task)
+            self.assertIn("时限 默认不限时", (run / "TestReport.md").read_text())
 
     def test_start_and_deadlines(self):
         run = self.start("--sample", "ABC")
-        self.assert_times(run, EPOCH, 1500, 1800)
+        self.assert_times(run, EPOCH)
         self.assertEqual(len(list(run.glob("*.md"))), 7)
         self.assertTrue((run / "Evidence").is_dir())
         self.assertIn("测试-game/", (run / "TestReport.md").read_text())
@@ -135,12 +140,44 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("INCONCLUSIVE", z.read(z.namelist()[0]).decode())
         self.assertIn("[ZIP 下载]", report.read_text())
 
+    def test_regression_progress_preserves_original_ids_and_revisits_blocks(self):
+        first = self.start()
+        self.finish_zero(first)
+        bugs = first / "BugList.md"
+        issue = """
+## BUG-{} · 示例
+
+| 严重程度 | P1 |
+| 复现步骤 | 进入 |
+| 预期结果 | 正常 |
+| 实际结果 | 异常 |
+| 实测复现率 | 1/1 |
+| 修复建议 | 检查反馈 |
+"""
+        bugs.write_text(bugs.read_text().partition("本轮零新增")[0] +
+                        "".join(issue.format(code) for code in ("001", "02", "03", "04")))
+        report = first / "TestReport.md"
+        report.write_text(report.read_text().replace("| 0 | 0 | 0 | 0 | 0 |", "| 0 | 4 | 0 | 0 | 4 |"))
+        second = self.start("--baseline", first, epoch=EPOCH + 3600, build="2")
+        current = second / "BugList.md"
+        row = "| BUG-{} P1 进入 | TC-01 | 返回 | 不适用 | 阻塞 | 缺图 | 补验 |\n"
+        current.write_text(current.read_text() + row.format("02") + row.format("03") * 2
+                           + row.format("04").replace("缺图", "") + row.format("05"))
+        before = current.read_bytes()
+        out = self.command("scripts/review_run.py", "explore", second)
+        for line in ("待验收 BUG-001", "阻塞待回访 BUG-02", "重复原编号 BUG-03",
+                     "待补全或核对 BUG-04", "非首轮原编号 BUG-05"):
+            self.assertIn(line, out.splitlines())
+        self.assertEqual(before, current.read_bytes())
+        limited = self.start("--baseline", first, "--minutes", "12", epoch=EPOCH + 7200)
+        self.assert_times(limited, EPOCH + 7200, 480, 720)
+
     def test_generated_records_pack_and_regress(self):
         first = self.start("--sample", "original")
         self.finish_zero(first)
         original = (first / "TestReport.md").read_bytes()
         second = self.start("--baseline", first, epoch=EPOCH + 3600, build="2")
-        self.assert_times(second, EPOCH + 3600, 600, 900)
+        self.assert_times(second, EPOCH + 3600)
         task = (second / "TestTask.md").read_text()
         self.assertIn("original / 专项回归", task)
         self.assertIn("| 原构建 | 1 |", task)

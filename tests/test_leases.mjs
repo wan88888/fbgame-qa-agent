@@ -9,7 +9,6 @@ import { register } from '../scripts/tab_leases.mjs'
 const title = 'Lease Fixture'
 const url = 'https://example.invalid/play?temporary=private'
 const source = 'tab-demo-A'
-const readers = {observe:true}
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(),'test-qa-leases-'))
@@ -33,7 +32,6 @@ test('explicit close: only live recipients can take over the same unmodified tab
   const opened = now()-300
   const from = [source,title,url,opened]
   a.enter(true,10)
-  a.leave(now()+10000)
   assert.ok(b.enter(true).busy)
   a.close()
   const d = bind('joined-later')
@@ -106,7 +104,7 @@ test('live games also require matching identity, while old callers keep legacy e
   const oldB=register({id:'old-B',run:'old-B',dir,stop:now()+1000,clock:now})
   try {
     const legacy=oldA.enter(true)
-    assert.ok(legacy.peer('old-B'))
+    assert.ok(!legacy.peer('old-B'))
     assert.ok(!legacy.peer(source))
     oldB.close()
     assert.ok(!legacy.peer('old-B'))
@@ -117,30 +115,27 @@ test('live games also require matching identity, while old callers keep legacy e
   }
 })
 
-test('only explicit passive readers coexist with foreground actions and holds',t=>{
-  const {bind,now} = fixture(t)
-  const a=bind('A'), b=bind('B'), c=bind('C')
-  assert.throws(()=>a.enter(true,0,readers),/invalid/)
-  assert.throws(()=>a.enter(false,1,readers),/invalid/)
-  assert.equal(b.enter(false,0,readers).busy,false)
-  b.check(false)
-  assert.throws(()=>b.check(true),/expired/)
-  assert.equal(a.enter(true,15).busy,false)
-  a.check(true)
-  assert.equal(c.enter(false,0,readers).busy,false)
-  c.check()
-  c.leave()
-  a.leave(now()+15000)
-  assert.ok(c.enter(true).busy)
-  assert.ok(c.enter(false).busy)
-  assert.equal(c.enter(false,0,readers).busy,false)
-  c.leave()
+test('touch keeps registration but neither claims nor extends a foreground turn',t=>{
+  const {bind,advance} = fixture(t)
+  const a=bind('A'), b=bind('B')
+  for (const seconds of [0,-1,1.5,61]) assert.throws(()=>a.enter(true,seconds),/invalid/)
+  assert.throws(()=>a.enter(false),/invalid/)
+  a.touch()
+  assert.throws(()=>a.check(),/expired/)
+  const old=a.enter(true)
+  a.check()
+  assert.equal(b.enter(true).position,1)
+  advance(14000)
+  a.touch()
+  b.touch()
+  advance(1001)
+  assert.throws(()=>a.check(),/expired/)
+  assert.equal(b.enter(true).busy,false)
   b.leave()
-  assert.throws(()=>b.check(),/expired/)
+  assert.equal(a.enter(true).busy,false)
+  assert.equal(old.peer('B',title,url,1000000),false)
   a.leave()
-  assert.equal(c.enter(false).busy,true)
-  assert.equal(c.enter(true).busy,false)
-  assert.ok(a.enter(true).busy)
+  assert.throws(()=>a.check(),/expired/)
 })
 
 test('waiters keep FIFO order across observations, no renewal ahead of peers',t=>{
@@ -149,10 +144,9 @@ test('waiters keep FIFO order across observations, no renewal ahead of peers',t=
   assert.equal(a.enter(true).busy,false)
   assert.equal(b.enter(true).position,1)
   assert.equal(c.enter(true).position,2)
-  assert.equal(b.enter(false,0,readers).busy,false)
-  b.leave()
+  b.touch()
   assert.equal(a.enter(true).position,3)
-  a.leave()
+  assert.throws(()=>a.check(),/expired/)
   assert.equal(c.enter(true).position,2)
   assert.equal(b.enter(true).busy,false)
   b.leave()
@@ -203,7 +197,6 @@ test('failed preflight and explicit cancellation issue no handoff, including aft
   b.leave()
   const active=bind(source)
   active.enter(true,30)
-  active.leave(now()+30000)
   active.close({handoff:false})
   assert.equal(b.enter(true).peer(...from),false)
   b.leave()
@@ -224,4 +217,28 @@ test('cancelling a stale binding does not revoke the next owner handoff', t=>{
   fresh.close()
   stale.close({handoff:false})
   assert.ok(b.enter(true).peer(source,title,url,now()-1))
+})
+
+test('no default end time across hours of turns, no page data or action interface',t=>{
+  const {dir,advance,now}=fixture(t)
+  const options={id:'A',title:'Game | Facebook',url,run:'run-a',dir,clock:now}
+  for(const key of ['browser','screenshot','frames','action','state'])
+    assert.throws(()=>register({...options,[key]:{}}),/only local/)
+  const a=register(options)
+  const b=register({...options,id:'B',run:'run-b'})
+  try {
+    assert.deepEqual(Object.keys(a).sort(),['check','close','enter','leave','touch'])
+    for(let minute=0;minute<180;minute++){
+      a.touch()
+      const turn=b.enter(true)
+      assert.ok(turn.peer('A','(12) Game | Facebook',url,now()))
+      assert.ok(!turn.peer('A',options.title,url))
+      assert.ok(!turn.peer('A',options.title,url,now()+1))
+      b.check()
+      b.leave()
+      advance(60000)
+    }
+    a.enter(true)
+    a.check()
+  } finally {a.close();b.close()}
 })

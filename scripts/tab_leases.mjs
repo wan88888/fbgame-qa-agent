@@ -1,20 +1,32 @@
-// A shared, local registry. No URLs, game titles, inputs or screenshots.
+// A shared, local registry. Only hashes, random tokens and queue metadata persist.
 import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
-import { tmpdir, homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
-import { mkdirSync, lstatSync } from 'node:fs'
+import { userInfo } from 'node:os'
+import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync, lstatSync, realpathSync } from 'node:fs'
 
 const digest = value => createHash('sha256').update(value).digest('hex')
-const mainDir = join(tmpdir(), 'fbgame-qa-' + digest(homedir()).slice(0,16))
+// Share the project registry even when desktop workers have different TMPDIRs.
+const validation = fileURLToPath(new URL('../validation/', import.meta.url))
+const mainDir = join(validation,'.tab-sessions')
+export const version = 'V2.2.1'
 const SESSION = 120_000
-const OPERATION = 25_000
+const TURN_SECONDS = 15
 const WAIT = 30_000
 const HANDOFF = 60_000
 
+function validId(id) {
+  if (typeof id === 'string') return id.length > 0 && id === id.trim()
+  return Number.isSafeInteger(id) && id > 0
+}
+
 function identity(id, title, url) {
-  if (!id || !title || !url || typeof title !== 'string' || typeof url !== 'string') return null
-  return digest(JSON.stringify([String(id), title, url]))
+  if (!validId(id) || typeof title !== 'string' || !title.trim() ||
+      typeof url !== 'string' || !url.trim()) return null
+  const name = title.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ')
+  const key = /[|∣·-]\s*facebook$/.test(name) ? name.replace(/^\(\d+\+?\)\s+/, '') : name
+  return digest(JSON.stringify([String(id), key, url]))
 }
 
 // Migrate the existing V2.1.0 registry in-place under the same process lock.
@@ -39,7 +51,22 @@ function initialize(db) {
   }
 }
 
-export function register({id, run, stop, title, url, dir = mainDir, clock = Date.now}) {
+export function register(options) {
+  if (!options || Object.keys(options).some(k=>!['id','run','stop','title','url','dir','clock'].includes(k))) {
+    throw Error('only local queue parameters are accepted')
+  }
+  // stop is optional. Only the expiring ownership records have finite defaults.
+  let {id, run, stop = Number.MAX_SAFE_INTEGER, title, url, dir = mainDir, clock = Date.now} = options
+  if (!validId(id) || typeof run !== 'string' || !run.trim()) throw Error('invalid tab or run identifier')
+  if (dir===mainDir) {
+    if (clock !== Date.now) throw Error('invalid project clock')
+    run=realpathSync(run)
+    const parts=relative(realpathSync(validation),run).split(sep)
+    if (parts.length !== 3 || parts[0].startsWith('.') || !identity(id,title,url) ||
+        !lstatSync(join(run,'TestTask.md')).isFile() || !lstatSync(join(run,'Evidence')).isDirectory()) {
+      throw Error('invalid run or incomplete binding identity')
+    }
+  }
   mkdirSync(dir, {recursive: true, mode: 0o700})
   const stat = lstatSync(dir)
   if (!stat.isDirectory() || (userInfo().uid >= 0 && (stat.uid !== userInfo().uid || (stat.mode & 0o077)))) {
@@ -52,7 +79,7 @@ export function register({id, run, stop, title, url, dir = mainDir, clock = Date
   const db = new DatabaseSync(join(dir, 'leases.sqlite'))
   let closed = false
   let ownerState
-  let observingUntil = 0
+  let currentTicket
 
   function removeOwner(owner) {
     db.prepare('DELETE FROM tabs WHERE owner=?').run(owner)
@@ -94,7 +121,7 @@ export function register({id, run, stop, title, url, dir = mainDir, clock = Date
   try {
     db.exec('PRAGMA busy_timeout=1500')
     transaction(now => {
-      if (!id || !run || !Number.isFinite(stop) || stop <= now) throw Error('invalid binding or deadline')
+      if (!Number.isSafeInteger(stop) || stop <= now) throw Error('invalid binding or deadline')
       if ((title!==undefined || url!==undefined) && !fingerprint) throw Error('incomplete binding identity')
       const ok = db.prepare('INSERT OR IGNORE INTO tabs(tab,job,owner,expires,identity) VALUES (?,?,?,?,?)')
         .run(tab, job, token, Math.min(stop, now + SESSION), fingerprint)
@@ -115,27 +142,24 @@ export function register({id, run, stop, title, url, dir = mainDir, clock = Date
     return own
   }
 
-  function check(foreground = false) {
+  function check() {
+    if (!currentTicket) throw Error('expired operation')
     const own = active(clock())
     const now = clock()
-    if (own.expires <= now || (own.busy <= now && observingUntil <= now) ||
-        (foreground && (own.busy <= now || own.exclusive <= now))) throw Error('expired operation')
+    if (own.expires <= now || own.busy <= now || own.exclusive <= now) throw Error('expired operation')
   }
 
   function peer(selected, selectedTitle, selectedURL, lastOpenedMs) {
-    if (!selected || closed) return false
-    const source = digest(String(selected))
     const expected = identity(selected, selectedTitle, selectedURL)
+    if (closed || !expected) return false
+    const source = digest(String(selected))
     return transaction(now => {
       const own = active(now)
       if (own.busy <= now || own.exclusive <= now) return false
       const live = db.prepare('SELECT identity FROM tabs WHERE tab=? AND owner<>?').get(source,token)
-      if (live) {
-        // Only unlabelled legacy callers retain ID-only checks against each other.
-        if (!fingerprint) return !live.identity && selectedTitle===undefined && selectedURL===undefined
-        return !!expected && live.identity === expected
-      }
-      if (!expected || !Number.isSafeInteger(lastOpenedMs) || lastOpenedMs <= 0) return false
+      if (!fingerprint || !Number.isSafeInteger(lastOpenedMs) ||
+          lastOpenedMs <= 0 || lastOpenedMs > now) return false
+      if (live) return live.identity === expected
       const grant = db.prepare('SELECT ended FROM handoffs WHERE tab=? AND recipient=? AND identity=?')
         .get(source, token, expected)
       // If the user has focused this page again, its old permission is void.
@@ -144,47 +168,52 @@ export function register({id, run, stop, title, url, dir = mainDir, clock = Date
   }
 
   return {
-    // Read-only capture cannot change focus or send input. Its guard checks
-    // remain local, so passive sampling never blocks a different tab's input.
-    enter(foreground, seconds = 0, {observe = false} = {}) {
-      if (typeof observe !== 'boolean' || (observe && (foreground || seconds)) ||
-          !Number.isFinite(seconds) || seconds < 0 || seconds > 60) throw Error('invalid lease')
-      return transaction(now => {
-        const own = active(now)
-        db.prepare('UPDATE tabs SET expires=? WHERE owner=?').run(Math.min(stop,now+SESSION),token)
-        const peers = db.prepare('SELECT busy,exclusive FROM tabs WHERE owner<>?').all(token)
-        const blocked = peers.some(other => other.exclusive > now || (foreground && other.busy > now))
-        if (foreground) {
-          // A retry keeps its position. An abandoned request cannot stall the
-          // queue forever. The holder cannot renew ahead of a waiting peer.
-          const expires=Math.min(stop, Math.max(now,...peers.map(row=>row.exclusive))+WAIT)
-          db.prepare(`INSERT INTO waiting(owner,expires) VALUES (?,?)
-            ON CONFLICT(owner) DO UPDATE SET expires=excluded.expires`).run(token,expires)
-          const queue=db.prepare('SELECT owner FROM waiting ORDER BY seq').all()
-          const position=queue.findIndex(row=>row.owner===token)+1
-          if (blocked || position!==1) return {busy:true,position,expires}
-          db.prepare('DELETE FROM waiting WHERE owner=?').run(token)
-        } else if (observe ? own.busy > now : blocked || db.prepare('SELECT 1 FROM waiting').get()) {
-          return {busy:true}
-        }
-        const until = Math.min(stop, now + (seconds ? seconds*1000 : OPERATION))
-        const exclusive = foreground ? Math.max(until, own.exclusive) : own.exclusive
-        db.prepare('UPDATE tabs SET busy=?,exclusive=? WHERE owner=?')
-          .run(observe ? 0 : until, exclusive, token)
-        observingUntil = observe ? until : 0
-        return {busy:false, count:peers.length + 1, until, peer}
+    // Keep a live registration during read-only work. This never acquires
+    // or extends the foreground turn, nor does it cancel a waiting request.
+    touch() {
+      return transaction(now=>{
+        active(now)
+        const expires=Math.min(stop,now+SESSION)
+        db.prepare('UPDATE tabs SET expires=? WHERE owner=?').run(expires,token)
+        return expires
       })
     },
-    // A single read is sufficient between frames. The session outlives every
-    // operation and only the next enter() renews it, never a stale guard.
+    enter(foreground, seconds = TURN_SECONDS) {
+      if (foreground!==true || !Number.isInteger(seconds) || seconds < 1 || seconds > 60) throw Error('invalid lease')
+      return transaction(now => {
+        active(now)
+        db.prepare('UPDATE tabs SET expires=? WHERE owner=?').run(Math.min(stop,now+SESSION),token)
+        const peers = db.prepare('SELECT busy,exclusive FROM tabs WHERE owner<>?').all(token)
+        const blocked = peers.some(other => other.exclusive > now || other.busy > now)
+        // A retry keeps its position. An abandoned request cannot stall the
+        // queue forever. The holder cannot renew ahead of a waiting peer.
+        const expires=Math.min(stop, Math.max(now,...peers.map(row=>row.exclusive))+WAIT)
+        db.prepare(`INSERT INTO waiting(owner,expires) VALUES (?,?)
+          ON CONFLICT(owner) DO UPDATE SET expires=excluded.expires`).run(token,expires)
+        const queue=db.prepare('SELECT owner FROM waiting ORDER BY seq').all()
+        const position=queue.findIndex(row=>row.owner===token)+1
+        if (blocked || position!==1) {
+          // A holder requesting another turn yields immediately to queued peers.
+          db.prepare('UPDATE tabs SET busy=0,exclusive=0 WHERE owner=?').run(token)
+          currentTicket=undefined
+          return {busy:true,position,expires}
+        }
+        db.prepare('DELETE FROM waiting WHERE owner=?').run(token)
+        const until = Math.min(stop, now + seconds*1000)
+        db.prepare('UPDATE tabs SET busy=?,exclusive=? WHERE owner=?')
+          .run(until, until, token)
+        const ticket=Symbol()
+        currentTicket=ticket
+        return {busy:false, count:peers.length + 1, until,
+          peer:(...args)=>currentTicket===ticket && peer(...args)}
+      })
+    },
     check,
-    leave(holdUntil = 0) {
-      const passive = observingUntil > 0
-      observingUntil = 0
-      transaction(now => {
-        if (!passive) db.prepare('DELETE FROM waiting WHERE owner=?').run(token)
-        db.prepare('UPDATE tabs SET busy=0,exclusive=min(exclusive,?) WHERE owner=?')
-          .run(holdUntil > now ? holdUntil : 0, token)
+    leave() {
+      currentTicket=undefined
+      transaction(() => {
+        db.prepare('DELETE FROM waiting WHERE owner=?').run(token)
+        db.prepare('UPDATE tabs SET busy=0,exclusive=0 WHERE owner=?').run(token)
       })
     },
     close({handoff = true} = {}) {

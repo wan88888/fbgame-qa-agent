@@ -31,8 +31,8 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def test_start_no_node_or_capture_helper(self):
-        (self.root / "scripts/tab_frames.mjs").unlink()
+    def test_start_no_node_or_queue(self):
+        (self.root / "scripts/tab_leases.mjs").unlink()
         output = self.cli(*self.start, no_node=True)
         run = self.root / output.splitlines()[0]
         self.assertIn("安全降级", output)
@@ -44,7 +44,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(list((run / "Evidence").iterdir()), [])
         self.assertFalse((run / "tab-events.jsonl").exists())
         self.assertNotIn(str(self.root), str(data))
-        self.assertIn("30 分钟（默认）", (run / "TestTask.md").read_text())
+        self.assertIn("默认不限时", (run / "TestTask.md").read_text())
 
     def test_three_games_start_in_the_same_second(self):
         def start(name):
@@ -52,7 +52,10 @@ class PreflightTests(unittest.TestCase):
             path, _, sample, timing = output.splitlines()[:4]
             run = self.root / path
             self.assertIn(f"| 游戏名、运行编号 | {name} / ", (run / "TestTask.md").read_text())
-            self.assertEqual(json.loads((run / "preflight.json").read_text())["Evidence"], "可写")
+            checks = json.loads((run / "preflight.json").read_text())
+            self.assertEqual(checks["Evidence"], "可写")
+            self.assertEqual(checks["辅助模块"], "可读")
+            self.assertIn("默认不限时", timing)
             self.assertFalse((run / "tab-events.jsonl").exists())
             return run.resolve(), sample, timing
 
@@ -70,7 +73,7 @@ class PreflightTests(unittest.TestCase):
         review = run / "ReviewChecklist.md"
         review.write_text(review.read_text().replace("NOT TESTED | | |", "NOT TESTED | | 待补验 |"))
         args = ("summary", run)
-        self.assertIn("无桌面采样记录", self.cli(*args))
+        self.assertIn("以本轮报告为准", self.cli(*args))
         log = run / "tab-events.jsonl"
         log.write_text("")
         self.assertIn("无桌面自检记录", self.cli(*args))

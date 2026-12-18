@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from build_repair_pack import MIME, check, fields, load_run, need, read, rows, slug
+from build_repair_pack import BUG, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows, slug
 
 ROOT = Path(__file__).resolve().parents[1]
 STATES = ("PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A")
@@ -37,14 +37,11 @@ def terminal_node(stop):
     node = shutil.which("node")
     if not node:
         return "未找到"
-    remaining = (stop - datetime.now(timezone.utc)).total_seconds()
-    if remaining < 1:
+    if stop is not None and (stop - datetime.now(timezone.utc)).total_seconds() < 1:
         return "余量不足"
     probe = """
         import { DatabaseSync } from 'node:sqlite'
-        import { inflateSync } from 'node:zlib'
         import { randomUUID } from 'node:crypto'
-        import { setTimeout } from 'node:timers/promises'
         const db = new DatabaseSync(':memory:')
         db.prepare('SELECT 1').get()
         db.close()
@@ -73,8 +70,7 @@ def preflight(run, stop):
     except OSError:
         evidence = "不可写"
     try:
-        modules = all(read(ROOT / "scripts", filename).strip() for filename in (
-            "tab_session.mjs", "tab_leases.mjs", "tab_frames.mjs"))
+        modules = read(ROOT / "scripts", "tab_leases.mjs").strip()
     except (OSError, ValueError):
         modules = False
     try:
@@ -96,8 +92,10 @@ def print_preflight(checks):
 
 
 def deadlines(epoch, minutes):
-    check(math.isfinite(minutes) and minutes > 0, "时限必须为正数")
     start = datetime.fromtimestamp(epoch, timezone.utc)
+    if minutes is None:
+        return start.astimezone(), None, None
+    check(math.isfinite(minutes) and minutes > 0, "时限必须为正数")
     end = start + timedelta(minutes=minutes)
     stop = end - timedelta(minutes=min(5, minutes / 3))
     return [d.astimezone() for d in (start, stop, end)]
@@ -116,11 +114,11 @@ def create(args):
     game, build = args.game.strip(), args.build.strip()
     first = load_run(args.baseline.resolve()) if args.baseline else None
     mode = "专项回归" if first else "完整提审"
-    minutes = args.minutes if args.minutes is not None else (15 if first else 30)
-    start, stop, end = deadlines(args.start, minutes)
-    timing = f"{minutes:g} 分钟（{'用户指定' if args.minutes is not None else '默认'}）"
-    for label, moment in zip(("开始", "停止实测", "交付截止"), (start, stop, end)):
-        timing += f" · {label} {moment.isoformat(timespec='seconds')}"
+    start, stop, end = deadlines(args.start, args.minutes)
+    limit = "默认不限时" if args.minutes is None else f"{args.minutes:g} 分钟（用户指定）"
+    timing = f"{limit} · 开始 {start.isoformat(timespec='seconds')}"
+    if stop is not None:
+        timing += f" · 停止实测 {stop.isoformat(timespec='seconds')} · 交付截止 {end.isoformat(timespec='seconds')}"
     archive = ROOT / "validation"
     if first:
         check(first.mode == "完整提审" and game == first.game, "须指定同名游戏的完整首轮")
@@ -145,7 +143,7 @@ def create(args):
         "游戏名": game, "Prompt版本": version, "匿名编号": sample, "运行编号": number,
         "机器标识": machine, "规范文件": "prompts/ReviewPrompt.md", "YYYY-MM-DD": str(start.date()),
         "完整提审 或 专项回归": mode, "完整探索、专项回归或盲测": mode,
-        "开始时间、总时限及来源、最晚停止实测时刻、交付截止时刻": timing,
+        "开始时间与计时规则": timing, "总时限": limit,
         "版本或构建号及来源": build + "（用户提供）", "版本或未知": build, "构建版本或未知": build,
         "仅回归填写已定位的首轮运行目录": os.path.relpath(first.root, run) if first else "不适用",
         "与首轮报告相同的运行编号": first.number if first else "不适用",
@@ -171,13 +169,13 @@ def create(args):
     print(run.relative_to(ROOT), mode, sample, timing, sep="\n")
     checks = preflight(run, stop)
     print_preflight(checks)
-    print("由 Codex 核实绑定、独占和前台，直接使用获准的桌面工具。项目脚本只处理数据。"
-          "增强不可用时按 V2.0 安全降级，禁止绕过互斥与时限")
+    print("由 Codex 核实绑定、独占和前台，直接使用获准的桌面工具。本地协调仅排队。"
+          "排队不可用时安全降级，禁止并发输入")
     try:
         (run / "preflight.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n",
                                             encoding="utf-8")
     except OSError:
-        print("无法归档自检结果，沿用原运行目录和时限，人工注明缺口")
+        print("无法归档自检结果，沿用原运行目录和起点，人工注明缺口")
 
 
 def table_rows(text, header, width):
@@ -208,9 +206,50 @@ def counts(label, statuses):
             print(label, key, "、".join(codes))
 
 
+def regression_progress(run, task):
+    """List gaps while the regression table is still being filled in. Never accept a fix."""
+    ref = task.get("首轮目录", "")
+    if not ref or ref == "不适用" or "{{" in ref:
+        print("未登记首轮目录，请核对原编号")
+        return
+    first = load_run((run / ref).resolve())
+    check(first.mode == "完整提审" and first.root != run.resolve()
+          and task.get("游戏名、运行编号", "").split(" / ", 1)[0] == first.game
+          and task.get("首轮运行编号") == first.number and task.get("原构建") == first.build,
+          "请核对首轮游戏、运行编号和原构建")
+    entries = defaultdict(list)
+    for block in re.split(r"(?m)^## ", read(run, "BugList.md"))[1:]:
+        if not block.startswith("历史缺陷回归"):
+            continue
+        for row in rows(block):
+            if row[0].startswith(("原 BUG", "---", "{{")):
+                continue
+            match = re.match(BUG + r"\b", row[0])
+            if not match:
+                print("回归表存在无法识别的原编号，请核对")
+                continue
+            entries[match[0]].append(row)
+    print("首轮原缺陷", len(first.issues), "项，按表检查缺口，证据仍须逐项复核")
+    for code, data in first.issues.items():
+        found = entries.get(code, [])
+        if len(found) != 1:
+            print("重复原编号" if found else "待验收", code)
+            continue
+        row = found[0]
+        if (len(row) != 7 or any(not cell or "{{" in cell for cell in row)
+                or not re.search(r"\b" + data["level"] + r"\b", row[0])
+                or not (row[4] in REGRESSION_STATES or re.fullmatch(r"已验证修复（.+）", row[4]))):
+            print("待补全或核对", code)
+        elif row[4] == "阻塞":
+            print("阻塞待回访", code)
+    for code in entries.keys() - first.issues.keys():
+        print("非首轮原编号", code)
+
+
 def explore(run):
-    """Read only this round's register. No historical results or game-specific instructions."""
-    mode = fields(read(run, "TestTask.md")).get("测试类型")
+    """Keep first-round exploration blind. Only regressions use the registered baseline."""
+    task = fields(read(run, "TestTask.md"))
+    mode = task.get("测试类型")
     check(mode in ("完整提审", "专项回归"), "请核对测试类型")
     groups = defaultdict(list)
     cases = {}
@@ -230,6 +269,7 @@ def explore(run):
 
     if mode == "专项回归":
         print("专项回归仅核对原编号、正常对照及相邻路径")
+        regression_progress(run, task)
         for label in ("失败待核对归因或关联", "NOT TESTED", "BLOCKED"):
             show(label)
         return
@@ -286,7 +326,7 @@ def sampling_summary(run):
             print("本地自检记录不完整，请核实实际环境")
     source = run / "tab-events.jsonl"
     if not source.exists():
-        print("无桌面采样记录，请核实本轮实际取证方式")
+        print("实际操作、争用与取证方式以本轮报告为准")
         return
     counts = Counter()
     current = None
@@ -400,7 +440,7 @@ def main():
     new.add_argument("--start", type=int, required=True, help="三项齐备时读取的 Unix 秒")
     new.add_argument("--game", required=True)
     new.add_argument("--build", required=True)
-    new.add_argument("--minutes", type=float)
+    new.add_argument("--minutes", type=float, help="默认不限时，仅用户指定总时长时填写")
     new.add_argument("--baseline", type=Path, help="仅专项回归，填写已确定的首轮目录")
     new.add_argument("--sample")
     commands.add_parser("summary", help="只读计数").add_argument("run", type=Path)
