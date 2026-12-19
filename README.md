@@ -1,6 +1,6 @@
 # Facebook Instant Games 提审前测试
 
-当前版本 **V2.2.2**。输入仍为游戏名称、玩家入口和构建版本。首轮从第一局起根据实际玩法选择[探索场景](references/exploration/README.md)，在正常路径旁尝试临界状态和跨功能组合。例如在最后一次复活前先留住原局地标，广告返回后继续操作，再核对结算是否重复发奖。无需另加探索提示词。
+当前版本 **V2.3.0**。仍只需游戏名称、玩家入口和构建版本。首轮从第一局的实际玩法选择[探索场景](references/exploration/README.md)，专项回归按[首轮原编号](prompts/ReviewPrompt.md#专项回归验收)验收。无需另加提示词。
 
 **Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)，历史报告按[登记版本查阅规范](#prompt-版本与归档)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
 
@@ -19,13 +19,13 @@
 
 每款游戏首轮都会逐项检查[团队提审前必检清单](references/GameTestingChecklist.md#团队提审前必检清单)，无需在提示词中另写 15 项。查看 `ReviewChecklist.md` 的 T01–T15 可追溯实测证据和待补验条件，`TestReport.md` 汇总五种状态。首轮另按游戏功能执行[历史拒审检查 H01–H13](references/GameTestingChecklist.md#团队历史回归检查)，在 `TestCases.md` 查看对应编号和证据。专项回归只检查受影响的项。
 
-在 TestCases 中按“现场”找到本局新推导的假设和对照，按“专项”找到按玩法选择的场景。TestReport 汇总证实或排除的风险和未验条件。Codex 使用[本地辅助脚本](scripts/README.md#开测登记)登记时间、复制模板和核对数量。保留七份记录、逐项取证以及原有的研发修复包流程。
+例如，通关后先核对承诺奖励与余额增量，回到首页查同一笔账，再看下一次正常操作能否使用。若只在首页显示旧值，单独记录显示差异和实际可用性。可在 TestCases 的“现场”和“专项”用例查到对照、变化和证据。收尾时[反查遗漏](prompts/ReviewPrompt.md#9-收尾检查)，用[本地辅助脚本](scripts/README.md#开测登记)登记和核对数量，保留七份记录及原交付流程。
 
 ### 一个 Chrome 窗口同时测试三款游戏
 
 在同一 Chrome 窗口打开三款不同游戏，三个 ChatGPT（Codex）桌面会话分别打开**同一个本地项目目录**，各发送一份原首轮或回归指令。无需另填并行参数。升级前结束旧会话，避免混用版本。每个会话只认领自己的玩家标签。后台可以观察，点击、拖动、按键、切换与刷新只由 Codex 使用获准的浏览器工具完成。
 
-ChatGPT 通过 Computer Use 直接观察、截图和操作 Chrome。唯一的浏览器协作模块 [tab_leases.mjs](scripts/parallel.md) 只做本地排队，既不接收画面，也不操作 Chrome。轮到自己后核对标签、焦点和落点，执行一次操作，复核结果并释放。排队时可整理本轮证据、检查[探索线索](scripts/README.md#本轮探索线索)。
+ChatGPT 通过 Computer Use 直接观察、截图和操作 Chrome。唯一的浏览器协作模块 [tab_leases.mjs](scripts/parallel.md) 只做本地排队，既不接收画面，也不操作 Chrome。轮到自己后核对标签、焦点和落点，执行一次操作，复核结果并释放。排队时可整理本轮证据、检查[探索线索](scripts/README.md#本轮探索线索)。快速点击、持续加载和实时关卡按[特殊场景](scripts/parallel.md#特殊场景)核对样本是否有效。
 
 同窗只有一个前台。多个实时关卡、整窗缩放、网络、音频和共享账号状态无法完全隔离，受影响的用例按实际情况分开验证或记录缺口。AI 操作浏览器仍属于软件辅助操作，仅用于获准范围。权限不明确时由人工操作、AI 分析已有的获准材料。缺少协调能力时不得并发输入。沿用七份记录、必检与拒审检查及修复包流程，不新增付费 API。
 

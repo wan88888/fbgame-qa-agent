@@ -242,3 +242,21 @@ test('no default end time across hours of turns, no page data or action interfac
     a.check()
   } finally {a.close();b.close()}
 })
+
+test('extended observation keeps the foreground past 30s and then yields in order',t=>{
+  const {bind,advance,now}=fixture(t)
+  const a=bind('A'), b=bind('B'), c=bind('C')
+  const turn=a.enter(true,45)
+  assert.equal(turn.until,now()+45000)
+  assert.equal(b.enter(true).position,1)
+  assert.equal(c.enter(true).position,2)
+  advance(31000)
+  a.check()
+  assert.equal(c.enter(true).position,2)
+  advance(14000)
+  assert.throws(()=>a.check(),/expired/)
+  assert.equal(b.enter(true).busy,false)
+  assert.equal(a.enter(true).position,2)
+  b.leave()
+  assert.equal(c.enter(true).busy,false)
+})

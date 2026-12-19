@@ -206,7 +206,14 @@ def counts(label, statuses):
             print(label, key, "、".join(codes))
 
 
-def regression_progress(run, task):
+def has_pass_record(row):
+    """A recorded result and evidence pointer are necessary, not sufficient, for PASS."""
+    return (row is not None and row[7] == "PASS"
+            and all(cell not in ("", "-", "—", "待补", "待取证") and "{{" not in cell
+                    for cell in (row[6], row[8])))
+
+
+def regression_progress(run, task, cases):
     """List gaps while the regression table is still being filled in. Never accept a fix."""
     ref = task.get("首轮目录", "")
     if not ref or ref == "不适用" or "{{" in ref:
@@ -242,6 +249,14 @@ def regression_progress(run, task):
             print("待补全或核对", code)
         elif row[4] == "阻塞":
             print("阻塞待回访", code)
+        elif row[4].startswith("已验证修复"):
+            # Only the second column lists current-round cases. Historical steps can cite old IDs.
+            refs = set(re.findall(r"TC-\d+", row[1]))
+            if not refs:
+                print("修复结论缺本轮 TC", code)
+            gaps = sorted(ref for ref in refs if not has_pass_record(cases.get(ref)))
+            if gaps:
+                print("修复结论待核对关联用例", code, "、".join(gaps))
     for code in entries.keys() - first.issues.keys():
         print("非首轮原编号", code)
 
@@ -258,7 +273,9 @@ def explore(run):
         check(re.fullmatch(r"TC-\d+", code) and code not in cases, "请核对 TC 编号")
         check(source in SOURCES and status in STATES, f"{code} 来源或状态错误")
         cases[code] = row
-        if status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
+        if status == "PASS" and not has_pass_record(row):
+            groups["PASS 待补实际结果或证据"].append(code)
+        elif status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
             groups["失败待核对归因或关联"].append(code)
         elif status in ("BLOCKED", "NOT TESTED"):
             groups[status].append(code)
@@ -269,8 +286,8 @@ def explore(run):
 
     if mode == "专项回归":
         print("专项回归仅核对原编号、正常对照及相邻路径")
-        regression_progress(run, task)
-        for label in ("失败待核对归因或关联", "NOT TESTED", "BLOCKED"):
+        regression_progress(run, task, cases)
+        for label in ("失败待核对归因或关联", "PASS 待补实际结果或证据", "NOT TESTED", "BLOCKED"):
             show(label)
         return
 
@@ -305,13 +322,14 @@ def explore(run):
         if row[1] != "现场" or row[7] not in ("PASS", "FAIL"):
             continue
         controls = set(re.findall(r"TC-\d+", row[2])) - {tc}
-        if not any(ref in cases and cases[ref][7] in ("PASS", "FAIL") for ref in controls):
+        if not any(has_pass_record(cases.get(ref)) for ref in controls):
             groups["核对同行是否已有正常对照"].append(tc)
     for code in sorted(links.keys() - features):
         groups["功能清单缺编号"].append(code)
     print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
     for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
-                  "NOT TESTED", "检查是否还需边界或冲突对照", "核对同行是否已有正常对照",
+                  "PASS 待补实际结果或证据", "NOT TESTED", "检查是否还需边界或冲突对照",
+                  "核对同行是否已有正常对照",
                   "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
         show(label)
 

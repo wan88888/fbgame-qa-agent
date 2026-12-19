@@ -122,6 +122,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("BLOCKED TC-05", out)
         self.assertNotIn("F-", out)
 
+    def test_explore_rechecks_empty_pass_and_failed_control_without_rewriting(self):
+        run = self.start()
+        cases = run / "TestCases.md"
+        cases.write_text(cases.read_text() + """
+| TC-01 | 常规 | F-01 | 结算 | 领取 | +10 | +20 | FAIL | BUG-001 |
+| TC-02 | 现场 | F-01 TC-01 | 余额 | 重进 | 不变 | 不变 | PASS | 核对读数 |
+| TC-03 | 常规 | F-01 | 结算 | 领取 | +10 | +10 | PASS | |
+| TC-04 | 常规 | F-01 | 结算 | 领取 | +10 | {{实际结果}} | PASS | 读数 |
+| TC-05 | 常规 | F-01 | 结算 | 领取 | +10 | +10 | PASS | 前后读数 |
+| TC-06 | 现场 | F-01 TC-05 | 余额 | 重进 | 不变 | 不变 | PASS | 已核对 |
+""")
+        before = cases.read_bytes()
+        out = self.command("scripts/review_run.py", "explore", run)
+        self.assertIn("PASS 待补实际结果或证据 TC-03、TC-04", out.splitlines())
+        self.assertIn("核对同行是否已有正常对照 TC-02", out.splitlines())
+        self.assertEqual(before, cases.read_bytes())
+
     def finish_zero(self, run, reg=False):
         bugs = run / "BugList.md"
         text = bugs.read_text().split("\n## BUG-")[0] + "\n本轮零新增\n"
@@ -168,6 +185,23 @@ class WorkflowTests(unittest.TestCase):
         for line in ("待验收 BUG-001", "阻塞待回访 BUG-02", "重复原编号 BUG-03",
                      "待补全或核对 BUG-04", "非首轮原编号 BUG-05"):
             self.assertIn(line, out.splitlines())
+        self.assertEqual(before, current.read_bytes())
+        # Historical steps may mention TC-99. Only this round's explicit links count.
+        casefile = second / "TestCases.md"
+        casefile.write_text(casefile.read_text() + """
+| TC-01 | 回归 | BUG-001 | 进入 | 返回 | 正常 | 正常 | PASS | 当前入口 |
+| TC-02 | 回归 | BUG-03 | 进入 | 退出 | 正常 | 缺前置 | BLOCKED | 补验 |
+""")
+        fixed = "| BUG-{} P1 原 TC-99 | {} | 对照正常 | 0/1 | 已验证修复（原路径） | 本轮图 | 通过 |\n"
+        current.write_text(current.read_text().partition(row.format("02"))[0]
+                           + fixed.format("001", "TC-01") + fixed.format("02", "同条件")
+                           + fixed.format("03", "TC-01 TC-02") + fixed.format("04", "TC-77"))
+        before = current.read_bytes()
+        out = self.command("scripts/review_run.py", "explore", second)
+        self.assertNotIn("BUG-001", out)
+        self.assertIn("修复结论缺本轮 TC BUG-02", out.splitlines())
+        self.assertIn("修复结论待核对关联用例 BUG-03 TC-02", out.splitlines())
+        self.assertIn("修复结论待核对关联用例 BUG-04 TC-77", out.splitlines())
         self.assertEqual(before, current.read_bytes())
         limited = self.start("--baseline", first, "--minutes", "12", epoch=EPOCH + 7200)
         self.assert_times(limited, EPOCH + 7200, 480, 720)

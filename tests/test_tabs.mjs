@@ -22,7 +22,7 @@ function project(t) {
   const module=pathToFileURL(script).href
   const ids=['A','B','C']
   for (const id of ids) {
-    const run=join(dir,'validation','V2.2.2',id,'task')
+    const run=join(dir,'validation','V2.3.0',id,'task')
     mkdirSync(join(run,'Evidence'),{recursive:true})
     writeFileSync(join(run,'TestTask.md'),'fixture')
     mkdirSync(join(dir,id))
@@ -33,7 +33,7 @@ function project(t) {
 test('the project registry rejects aliases, ambiguous identities and incomplete runs',async t=>{
   const {dir,module}=project(t)
   const {register,version}=await import(module)
-  assert.equal(version,'V2.2.2')
+  assert.equal(version,'V2.3.0')
   const run=join(dir,'validation',version,'A','task')
   const alias=join(dir,'alias')
   symlinkSync(run,alias,process.platform==='win32' ? 'junction' : 'dir')
@@ -66,17 +66,26 @@ test('three separate processes compete, one foreground lease, FIFO handoff to bo
         process.send(result.busy?'busy':result.peer(cmd.from,cmd.from,'demo-'+cmd.from,cmd.opened))
         return
       }
+      if(cmd==='check'){
+        try { lease.check(); process.send(true) }
+        catch(e) { if(e.message!=='expired operation') throw e; process.send(false) }
+        return
+      }
       if(cmd==='observe'){lease.touch();process.send('alive');return}
       const result=lease.enter(true)
       process.send(result.busy?{position:result.position}:result.count)
     })
     process.send('ready')`
   const jobs=ids.map(id=>spawn(process.execPath,['--input-type=module','-e',program,id,
-    join(dir,'validation','V2.2.2',id,'task')],
+    join(dir,'validation','V2.3.0',id,'task')],
     {env:{...process.env,TMPDIR:join(dir,id)},stdio:['ignore','ignore','inherit','ipc']}))
   t.after(()=>jobs.forEach(p=>{ if(p.exitCode===null)p.kill() }))
-  const receive=p=>Promise.race([once(p,'message').then(([msg])=>msg),
-    once(p,'exit').then(()=>{throw Error('worker exited early')})])
+  const receive=p=>new Promise((resolve,reject)=>{
+    function exit() { p.off('message',message); reject(Error('worker exited early')) }
+    function message(value) { p.off('exit',exit); resolve(value) }
+    p.once('exit',exit)
+    p.once('message',message)
+  })
   const command=(p,cmd)=>{const reply=receive(p); p.send(cmd); return reply}
   const all=cmd=>Promise.all(jobs.map(p=>command(p,cmd)))
   assert.deepEqual(await Promise.all(jobs.map(receive)),['ready','ready','ready'])
@@ -84,13 +93,31 @@ test('three separate processes compete, one foreground lease, FIFO handoff to bo
   const race=await all('foreground')
   assert.equal(race.filter(x=>x===3).length,1)
   assert.deepEqual(race.filter(x=>x.position).map(x=>x.position).sort(),[1,2])
-  const winner=race.indexOf(3)
+  // The holder returns to the tail while all three workers compete again.
+  const order=[race.indexOf(3),race.findIndex(x=>x.position===1),race.findIndex(x=>x.position===2)]
+  const wins=[0,0,0]
+  for(let round=0;round<6;round++){
+    const holder=order[0]
+    wins[holder]++
+    assert.deepEqual(await all('check'),jobs.map((_,i)=>i===holder))
+    assert.deepEqual(await all('observe'),['alive','alive','alive'])
+    await command(jobs[holder],'release')
+    order.push(order.shift())
+    const next=await all('foreground')
+    // Each reply is a snapshot before or after the head has left the queue.
+    // The winner is deterministic even though the other positions can shift by one.
+    assert.equal(next[order[0]],3)
+    for(const rank of [1,2]) assert.ok([rank,rank+1].includes(next[order[rank]].position))
+  }
+  assert.deepEqual(wins,[2,2,2])
+  const [winner,firstIndex,secondIndex]=order
+
   const opened=Date.now()
   assert.equal(await command(jobs[winner],'retire'),'retired')
   const remaining=jobs.filter((_,i)=>i!==winner)
   const takeover=await Promise.all(remaining.map(p=>command(p,{from:'ABC'[winner],opened})))
-  const first=jobs[race.findIndex(x=>x.position===1)]
-  const second=jobs[race.findIndex(x=>x.position===2)]
+  const first=jobs[firstIndex]
+  const second=jobs[secondIndex]
   assert.equal(takeover[remaining.indexOf(first)],true)
   assert.equal(takeover[remaining.indexOf(second)],'busy')
   await command(first,'release')
