@@ -26,6 +26,10 @@
 
 清理范围仅限 FB-Prebuild 自检工具包 ZIP。保留独立的周报工具、说明文档、测试记录、原始证据和游戏研发修复包。
 
+## 研发自检周报
+
+收到“汇总研发自检周报”时，按[研发周报说明](scripts/PrebuildWeekly.md)处理本次指定的报告、目录或 ZIP。未指定输入时使用 `validation/prebuild-weekly/inbox/`。在项目根目录执行 `python3 scripts/build_prebuild_weekly.py "输入路径"`，可传多份输入。默认本周，用户指定周次或日期时追加 `--week`。核对本次输出、统计口径、异常和高频项，交付当周 HTML 与 JSON。无有效数据时说明缺口，禁止用历史输出或模拟数据代替。仅生成本地周报，不启动玩家页测试，不自动修改 Checklist、上传或发送。保留双方独立测试定稿后再对照的要求。
+
 ## 测试后复盘
 
 [团队必检项保护规则](prompts/ValidationSummarySession.md#团队必检项保护规则)适用于总结、汇总、精简和去重。未经用户明确要求修改内部标准，保护 T01–T15 和 H01–H13 的原文、触发条件、逐项记录和放行要求。新经验在保护区外补充，冲突留待复核。改前及交付前均运行 `python3 scripts/check_team_checks.py`，不得在复盘中改写校验基准。

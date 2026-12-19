@@ -97,6 +97,10 @@ python3 -B -m unittest discover -s tests -v
 python3 scripts/check_team_checks.py
 ```
 
+## 研发自检周报
+
+`python3 scripts/build_prebuild_weekly.py validation/prebuild-weekly/inbox` 按报告日期汇总本周多款游戏，生成 `validation/prebuild-weekly/<年-周>/PrebuildWeekly.html` 和 `PrebuildWeekly.json`。见[输入格式、去重规则和异常处理](PrebuildWeekly.md)。此命令不执行研发自检或玩家页测试。
+
 ## 研发自检工具包与报告
 
 维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.6.zip`。只分发固定目录 `FB-Prebuild/` 下的七个工具文件。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
