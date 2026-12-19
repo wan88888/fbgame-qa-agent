@@ -1,5 +1,19 @@
 # 变更记录
 
+## V2.3.2（2026-12-19）
+
+- 首轮、回归和补测增加[内购选品与插屏保护](prompts/ReviewPrompt.md#内购选品与插屏保护)。Remove Ads 及含去广告的订阅、礼包、试用、首购赠品不得购买或激活。保留 H12 单独核价和 H06 插屏实测要求。
+- 获准的无真实扣款测试交易每轮仅选一款明确可复购、不影响广告的消耗品，最多确认一笔。核对商品附赠和全店首购规则，续测先查登记。用纯金币包、附免广告礼包、全店首购去广告、仅有订阅、续测已提交等场景复核。
+- V2.3.1 尚未提交，原规范保存在本机 `validation/V2.3.1/ReviewPrompt.V2.3.1.md`，SHA-256 为 `7f67502e90b2383f7b9c305310e2ef24daaec4703ed155d5d8a7ad1c52b60e65`。
+
+## V2.3.1（2026-12-19）
+
+- 从研发通用 Checklist V1.3 提炼[玩家可见的场景](references/exploration/README.md#按玩家信号选场景)。按机制选读，优先复用同局、同条件的对照，D 编号仅用于追溯。首轮不看本游戏研发自检明细。
+- 增加[页面切换与恢复](references/exploration/lifecycle.md)和[限次与冷却](references/exploration/limits.md)。检查旧状态影响新局、同一动作多次响应、跨入口差异和满额与冷却同时生效。保留 T01–T15、H01–H13 的独立判据及原放行要求。
+- 区分可见错误、归因待核、外部证据缺失和体验建议。首轮与人工二测定稿后才做[研发与玩家页双向复盘](references/StageAcceptance.md#研发与玩家页双向复盘)，不混入人工对照统计。
+- 沿用 Computer Use 直接操作、本地排队、等待及刷新规则、七份记录和原修复包流程。未新增浏览器自动化脚本或付费 API。
+- [V2.3.0 规范快照](https://github.com/wan88888/fbgame-qa-agent/blob/a5ab32e21158d6b9777d3b80d59cb622798a8f4f/prompts/archive/ReviewPrompt.V2.3.0.md) 的 SHA-256 为 `9ac22c7495fad7f03f3844a98cbb67d1bca69c9b63cf7384fd0c53ac2c3c1a8e`。
+
 ## V2.3.0（2026-12-19）
 
 - [测试入口](prompts/GameTestSession.md#执行要求)分开完整首轮和专项回归。共用登记、计时、取证与交付。三项输入、七份记录、T01–T15、H01–H13 和原修复包流程不变。

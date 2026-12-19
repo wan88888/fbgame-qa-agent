@@ -1,6 +1,6 @@
 # Facebook Instant Games 提审前测试
 
-当前版本 **V2.3.0**。仍只需游戏名称、玩家入口和构建版本。首轮从第一局的实际玩法选择[探索场景](references/exploration/README.md)，专项回归按[首轮原编号](prompts/ReviewPrompt.md#专项回归验收)验收。无需另加提示词。
+当前版本 **V2.3.2**。仍只需游戏名称、玩家入口和构建版本。首轮从第一局的实际玩法选择[探索场景](references/exploration/README.md)，专项回归按[首轮原编号](prompts/ReviewPrompt.md#专项回归验收)验收。无需另加提示词。
 
 **Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)，历史报告按[登记版本查阅规范](#prompt-版本与归档)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
 
@@ -16,7 +16,15 @@
 
 每轮从 `FB-Prebuild-Reports/提交/` 收一份自动命名的 HTML 或 Markdown，含修复后的后续报告。兼容旧版固定文件名。放入 `validation/prebuild-weekly/inbox/` 后发送 **汇总研发自检周报**，也可附报告、目录或 ZIP 并指定周次。输出按游戏统计用时、问题、最新修复状态和跨游戏重复项的离线周报。详见[周报说明](scripts/PrebuildWeekly.md)。周报独立于玩家页测试流程。
 
+## 玩家页如何借鉴研发自检
+
+自 V2.3.1 起，通用方法按[玩家能看到的信号](references/exploration/README.md#按玩家信号选场景)分组。比如只剩一次领取机会时，用同一次成功样本区分冷却与满额，再核对自然到期后能否绕过限额。若某个弹窗关闭后仍遮挡输入，先用同一入口正常开关作对照，再查同样返回原局的相邻入口。
+
+仍按下方三项输入测试，无需源码、游戏 ZIP 或研发报告。D 编号只供追溯，不增加一套 QA 必填项。两轮独立测试定稿后，有同构建研发记录时再做[双向复盘](references/StageAcceptance.md#研发与玩家页双向复盘)。
+
 ## 开始一次测试
+
+测试时[保留插页广告资格](prompts/ReviewPrompt.md#内购选品与插屏保护)。Remove Ads 和附带免广告权益的商品只核价，不购买或试用。获准进行无真实扣款的测试交易时，每款游戏每轮只选一款明确可复购且不影响广告的消耗品，最多确认一笔。无合适商品就记录缺口。无需增加输入项。
 
 在本项目的 Codex 会话中复制对应提示词，填好三项后发送。
 

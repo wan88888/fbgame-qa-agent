@@ -76,6 +76,44 @@ class WorkflowTests(unittest.TestCase):
             for target in re.findall(r"\]\(([^)]+)\)", path.read_text()):
                 self.assertTrue((guides / target.split("#")[0]).is_file(), target)
 
+    def test_v13_method_index_distinguishes_player_scenarios_from_evidence_limits(self):
+        guides = ROOT / "references/exploration"
+        index = (guides / "README.md").read_text()
+        routed = []
+        for line in index.splitlines():
+            if not line.startswith("|"):
+                continue
+            codes = re.findall(r"D[0-9]{2}", line)
+            if not codes:
+                continue
+            guide = re.search(r"\]\(([^)]+\.md)\)", line)
+            self.assertIsNotNone(guide, line)
+            scenario = (guides / guide[1]).read_text()
+            for code in codes:
+                self.assertIn(code, scenario)
+                routed.append(code)
+        self.assertCountEqual(routed, [f"D{i:02}" for i in range(1, 28)])
+        self.assertEqual(set(re.findall(r"D[0-9]{2}", index)) - set(routed), {"D28", "D29", "D30"})
+
+    def test_method_references_do_not_change_coverage_or_require_prebuild_material(self):
+        run = self.start()
+        self.assertFalse((run / "prebuild").exists())
+        self.assertEqual(len(list(run.rglob("*.md"))), 7)
+        cases, review = run / "TestCases.md", run / "ReviewChecklist.md"
+        review.write_text(review.read_text().replace("NOT TESTED | | |", "NOT TESTED | | 待核 |"))
+        cases.write_text(cases.read_text() + """
+| TC-01 | 常规 | T14 H06 | 尚有余次 | 到期再领 | 到账 | 库存增加一次 | PASS | 两张读数图 |
+| TC-02 | 现场 | T15 H06 TC-01 | 满额 | 回访 | 仍受限 | 未到期 | BLOCKED | 待回访 |
+""")
+        def diagnostic(command):
+            return self.command("scripts/review_run.py", command, run)
+        before = [diagnostic(cmd) for cmd in ("summary", "explore")]
+        self.assertIn("1/2（50.00%）", before[0])
+        self.assertIn("BLOCKED TC-02", before[1])
+        cases.write_text(cases.read_text().replace("T14 H06", "T14 H06 D09")
+                         .replace("T15 H06", "T15 H06 D09 D10"))
+        self.assertEqual(before, [diagnostic(cmd) for cmd in ("summary", "explore")])
+
     def test_current_archive(self):
         body = (ROOT / "prompts/ReviewPrompt.md").read_bytes()
         version = re.search(r"Prompt 版本 (V[\w.-]+)", body.decode())[1]
