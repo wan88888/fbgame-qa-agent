@@ -96,3 +96,41 @@ node --test tests/test_tabs.mjs tests/test_leases.mjs
 python3 -B -m unittest discover -s tests -v
 python3 scripts/check_team_checks.py
 ```
+
+## 研发自检工具包与报告
+
+维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.6.zip`。只分发固定目录 `FB-Prebuild/` 下的七个工具文件。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
+
+每次打包只保留本次生成的最新版。脚本先在临时目录校验 ZIP 完整性、文件清单及内容与源码的一致性，通过后原子替换正式包，再清理 `validation/prebuild-pilot/` 及其子目录中的旧版自检工具包和重复副本。打包或校验失败时保留原包。清理跳过符号链接，保留周报工具、说明文档、测试记录和游戏修复包。
+
+工程 AI 按[执行入口](../templates/prebuild/AGENTS.template.md)启动计时，每轮自动复制[记录模板](../templates/prebuild/PrebuildReport.template.md)，用一份 `PrebuildRecord.md` 生成三份报告。以下命令由工程 AI 在游戏源码根目录运行。
+
+```bash
+python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --start 只自检
+# 完成工程检查后、整理记录前切换阶段
+python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --phase 生成报告
+# 有候选包时核对已测文件摘要并生成报告。无包时写“未取得”并省略 --zip 参数
+python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --zip "候选游戏.zip"
+```
+
+默认只读。指定修复另起一轮，启动参数用 `--start 只修复 --source "原轮次/PrebuildRecord.md" --bugs BUG-001`，也支持原轮次的 `PrebuildReport.md`。核对未关闭编号后才启动。计时文件保存来源摘要、游戏、原构建和授权标题。指定修复和单独查包都不能放行整包。日期预填本机当天，按 YYYY-MM-DD 输出。计时记录 `PrebuildTiming.json` 保存阶段开始时刻（Unix 毫秒）、各阶段累计值、执行合计、暂停和总历时，未执行阶段为 null。成功封存后再渲染沿用原计时，无计时记录的报告明确显示未计时。脚本校验报告、授权来源、阶段和已测 ZIP 摘要，不限制外部工具写权限。
+
+默认在 `FB-Prebuild-Reports/提交/` 自动输出一对 `游戏名_构建版本_YYYY-MM-DD_第01轮.html` 和同名 Markdown。按本地报告根目录、游戏、构建、日期编号，编号记录位于根目录的 `.rounds/`。同轮重复生成沿用已分配编号。若记录路径上没有 `FB-Prebuild-Reports`，仅在本轮目录内生成提交目录和编号记录。多轮共享编号请使用标准根目录。
+
+保留同目录下的 `PrebuildReport.md`、`QARegression.md` 和内嵌样式与脚本的 `PrebuildReport.html`。生成器核对 106 个编号、必填项和部分交测矛盾。检查失败时退出码非零，查看提示、补证并重跑。旧输出不能当作本轮结果。脚本不修改项目源码，不验证实际修复效果。只有研发核对当前游戏包后才能手动上传对应游戏。
+
+## 首个游戏上传包检查
+
+研发首次上传 Facebook 测试版本前，可用 Python 3.9+ 在本地核对可信构建。工具不解压到磁盘、不联网、不执行包内代码，也不生成或上传游戏。可与[研发自检 V1.6](../references/PrebuildChecklist.md)一同复制到游戏项目的工具目录。
+
+```bash
+python3 scripts/check_game_zip.py "游戏名.zip" --tested-dir "已测发布目录" --game-name "游戏名"
+```
+
+F17 按团队要求检查 ZIP 文件名、静态 HTML 标题和指定名称中是否含 `!` 或 `！`。可选参数 `--game-name` 传正式游戏名，F18 逐字比对去掉扩展名的文件名和已有静态标题，差异需复核。未传时不做基准比对。构建后缀需核对命名依据。动态页面、启动图、加载图等素材及后台名称仍按 D02 验证。
+
+传入的目录应只含已测的全部待发布文件，ZIP 自身及报告放在目录外。按路径和内容逐文件比对，目录项顺序和压缩时间不影响结果。省略 `--tested-dir` 时不比对目录。输出 JSON 中 `sha256` 用于确认拟上传的是同一文件，`compared` 仅在完成目录比对且无差异时为真。
+
+按 [Meta 上传说明](https://developers.facebook.com/documentation/games/launch/upload-bundle)和[配置说明](https://developers.facebook.com/documentation/games/build/bundle-configuration)检查根目录入口、配置及导航字段。校验压缩包完整性，检查重复或异常路径。SDK 脚本、直接引用的本地脚本和样式、可疑混入文件仅做静态提示。入口和配置单文件超过 16 MiB 时转人工核对，这是工具解析上限。动态资源、调试行为与真实可玩性另验。
+
+退出码 0 表示已做的静态检查未报异常，1 表示校验失败，2 表示有待复核提示或命令参数错误。遇到非零状态查看输出并解决或核实原因。此工具不对首包交测或提审自动放行。修复包脚本仅用于 QA 测试报告，勿将 QA 修复包或自检工具包上传为游戏。

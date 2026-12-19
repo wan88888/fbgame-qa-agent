@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>$game · $build · 研发首包自检报告</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:74px}body{margin:0;background:#f3f6fa;color:#1b3047;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main,nav>div,header>div{width:min(1120px,92%);margin:auto}
+header{background:#112744;color:#f8fcff;background-image:radial-gradient(ellipse at 89% -30%,#245b70 0%,transparent 59%)}
+header>div{padding:35px 0 61px} .top,.gate,.toolbar,nav>div{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.top{justify-content:space-between;color:#b5c9e4}.label{color:#80e2ce;font-weight:700;letter-spacing:.1em;font-size:13px}
+h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.02em;margin:13px 0 8px}h1 span{display:inline-block;max-width:100%}h2{margin:0;font-size:22px}h3{font-size:16px;margin:22px 0 10px}
+.gate{color:#d7e4f1;gap:14px}.gate strong,.badge,.number{padding:4px 11px;border-radius:6px;font-size:13px}
+.hold{background:#ffdfd9;color:#a92828}.wait{background:#fff0c1;color:#8b4d06}.ready{background:#c0f6e6;color:#045844}
+.metrics{margin-top:-34px;display:grid;grid-template-columns:repeat(6,1fr);border:1px solid #dee6ef;background:white;box-shadow:0 6px 22px #2338550b;border-radius:14px;padding:20px 0}
+.metrics div{color:#546980;font-size:14px;padding:0 20px;border-left:1px solid #e5eaf2}
+.metrics div:first-child{border:none}.metrics strong{display:block;color:#183755;font:650 31px/1.42 ui-monospace,monospace}
+.metrics div:nth-child(2) strong{color:#00765e}.metrics div:nth-child(3) strong{color:#9e5802}.metrics div:nth-child(4) strong{color:#c33340}
+.note{color:#4f647e;font-size:14px;margin:12px 0 18px}
+nav{position:sticky;top:0;background:#fff;border-block:1px solid #dfe7ef;z-index:1}
+nav>div{gap:26px;flex-wrap:nowrap;overflow-x:auto}a{color:#105aa6;text-decoration:none;font-weight:600}
+nav a{color:#34506b;white-space:nowrap;padding:14px 0}a:hover,a:focus{color:#007867;text-decoration:underline}
+button,input,select{font:inherit;color:#264864;padding:7px 12px;background:white;border:1px solid #cbd7e3;border-radius:8px;max-width:100%}select,button,summary{cursor:pointer}
+button:hover{background:#e3f3fb}nav button{margin-left:auto;padding:5px 13px;white-space:nowrap;font-size:13px}
+.index{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.index a{display:block;background:#e6eef9;border-radius:6px;padding:5px 10px}
+section{margin:28px 0 36px}.toolbar{margin:14px 0;color:#597189;font-size:14px}.toolbar input{flex:1;min-width:170px}
+details{background:white;border:1px solid #dae3ec;border-radius:12px;margin:11px 0}
+summary{font-weight:600;padding:16px 20px}summary::marker{color:#68859e}details[open]>summary{border-bottom:1px solid #e8edf4}
+.card:target{outline:2px solid #2a94ba}.card summary{font-size:16px}.number{background:#edf2fa;color:#2a5180;margin-right:6px;font-family:ui-monospace,monospace;display:inline-block}
+.badge{float:right;background:#edf3fa;color:#365574}.card[data-risk="高"] .badge,.card[data-state="已改未验证"] .badge{background:#fff0d2;color:#8b4d06}
+.card[data-state="待修复"] .badge{background:#ffe5e3;color:#a12e24}.card[data-state="已修复并验证"] .badge{background:#d9f5ed;color:#00634e}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 30px;margin:16px 21px}
+dl div{padding:2px 0}dt{font-size:13px;font-weight:600;color:#59718a}dd{margin:2px 0 0}
+.card a{display:inline-block;margin:0 21px 16px;font-size:14px}
+details p,details h3{margin:15px 20px;color:#50657b}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px solid #e2e9f1}td:first-child,th{font-weight:600}th,tr:nth-child(odd){background:#f7f9fc}
+#summary td:first-child{width:26%}footer{padding:20px 0 42px;color:#5a7087;border-top:1px solid #dfe7ef}
+@media(max-width:850px){.metrics{grid-template-columns:repeat(3,1fr);row-gap:12px}.metrics div{font-size:12px;padding:0 9px}.metrics div:nth-child(4){border:none}.metrics strong{font-size:25px}.toolbar input{flex-basis:100%}dl{grid-template-columns:1fr;gap:8px}.badge{float:none;display:table;margin-top:6px}nav>div{gap:15px;font-size:14px}.top{font-size:13px}}
+@media(max-width:550px){nav>div{gap:6px;justify-content:space-between;flex-wrap:wrap;font-size:12px}nav button{padding:3px 7px;margin:0;font-size:12px}h1 span{display:block;font-size:17px;color:#b5c9e4}.toolbar{gap:7px}.toolbar select{padding:7px}.toolbar button{padding:7px 10px}}
+.timing{background:#fff;border:1px solid #dae3ec;border-radius:12px;margin:14px 0 20px;padding:16px 20px;color:#47647c;break-inside:avoid}.timing strong{color:#193951;font-size:17px}.timing>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:12px;margin:12px 0}.timing b{display:block;color:#173552;font:600 17px/1.8 ui-monospace,monospace}.timing span:last-child b{color:#00765e}.timing small{display:block;color:#567088}
+@media(max-width:550px){.timing{padding:14px}.timing>div{grid-template-columns:1fr 1fr}.timing b{font-size:14px}}
+@media print{body,header{background:white;color:black;font-size:10pt}header>div{padding:0}.top,.label,.gate{color:black}nav,.toolbar,.index,.card a{display:none}.metrics{margin-top:10px}details,details[hidden]{display:block!important}summary{break-after:avoid}.scroll{overflow:visible}td,th{min-width:0;padding:4px;font-size:9pt}tr,dl div{break-inside:avoid}dl{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header id="top"><div><div class="top"><span class="label">FB-PREBUILD　/　研发首包自检　V1.6</span><span>$date　·　$mode</span></div>
+<h1>$game <span>$build</span></h1><div class="gate"><strong class="$tone">$gate</strong><span>$reason</span></div></div></header>
+<main><div class="metrics">$metrics</div><p class="note">$note</p>$timing</main>
+<nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
+<main>
+<details id="summary"><summary>构建依据、验证范围与下一步</summary>$summary</details>
+<section id="issues"><h2>$issue_title</h2>
+<div class="toolbar">
+<input id="query" type="search" placeholder="搜索编号、模块、影响范围或文件" aria-label="搜索问题">
+<select id="state" aria-label="修复状态"><option value="">全部状态</option><option>待修复</option><option>已改未验证</option><option>已修复并验证</option></select>
+<select id="risk" aria-label="回归风险"><option value="">全部风险</option><option value="高">高风险</option><option value="中">中风险</option><option value="低">低风险</option></select>
+<button id="reset">重置</button><span id="count" aria-live="polite"></span></div>
+<div class="index">$index</div>
+$issues</section>
+<section id="qa"><h2>QA 重点回归</h2><p class="note">$notice 待研发先处理项仅供跟踪。</p>$qa</section>
+<section id="proof"><h2>逐项记录与验证证据</h2><p class="note">本地判定　$distribution</p>$evidence</section>
+<footer><a href="#top">回到顶部 ↑</a>　仅对所列构建和范围有效。脚本未验证实际游戏行为，提审与上线仍需人工确认。</footer></main>
+<script>
+const byId=id=>document.getElementById(id);
+const links=[...document.querySelectorAll('.index a')];
+const cards=[...document.querySelectorAll('#issues .card')];
+function filter(){
+ const term=byId('query').value.toLowerCase().trim(), state=byId('state').value,risk=byId('risk').value;
+ let shown=0;
+ for(const c of cards){
+  c.hidden=!(c.textContent.toLowerCase().includes(term)&&(!state||state===c.dataset.state)&&(!risk||risk===c.dataset.risk));
+  if(!c.hidden) shown++;
+ }
+ for(const a of links)a.style.display=byId(a.hash.slice(1)).hidden?'none':'';
+ byId('count').textContent=shown+' / '+cards.length+' 项';
+}
+function reset(){for(const key of ['state','risk','query']) byId(key).value='';filter()}
+for(const key of ['state','risk','query']) byId(key).addEventListener('input',filter);
+byId('reset').onclick=reset;
+function reveal(){
+ const node=byId(location.hash.slice(1));
+ if(node&&node.tagName==='DETAILS'){if(node.hidden)reset();node.open=true;node.scrollIntoView()}
+}
+window.addEventListener('hashchange',reveal);
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>setTimeout(reveal,0)));
+let restore=[];
+window.addEventListener('beforeprint',()=>{
+ restore=[...document.querySelectorAll('details')].map(c=>[c,c.open,c.hidden]);
+ for(const [c] of restore){c.hidden=false;c.open=true}
+});
+window.addEventListener('afterprint',()=>{for(const [c,o,h] of restore){c.open=o;c.hidden=h}});
+filter();reveal();
+</script>
+</body>
+</html>

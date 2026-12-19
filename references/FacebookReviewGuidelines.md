@@ -64,7 +64,7 @@
 
 ## 官方发布前检查表
 
-2026-12-07 核对时，导图保存的旧链接跳转至 Instant Games 文档首页。现行清单位于 Game Launch 页的 **Pre-Launch Checklist**，以下按现行正文归纳。提审前可先核验配置、素材和构建；审核通过状态在正式上线前核对。首次送审时尚待审批属于流程状态，单凭这一点不能判定游戏测试失败。[导图中的旧链接](https://developers.facebook.com/docs/games/build/instant-games/get-started/launch-checklist) · [现行官方清单][launch]
+2026-12-19 复核本节。[导图中的旧链接](https://developers.facebook.com/docs/games/build/instant-games/get-started/launch-checklist)跳转至 Instant Games 文档首页。以下按 [Game Launch 页的 Pre-Launch Checklist][launch] 归纳，逐条分工及证据要求见[研发清单中的 30 项发布核验](PrebuildChecklist.md#meta-官方发布前检查表)。提审前先核验配置、素材和构建，审核通过状态在正式上线前核对。首次送审时尚待审批属于流程状态，单凭这一点不能判定游戏测试失败。
 
 | 编号 | 核对内容 | 证据或既有检查项 |
 |---|---|---|

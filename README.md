@@ -4,6 +4,14 @@
 
 **Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)，历史报告按[登记版本查阅规范](#prompt-版本与归档)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
 
+## 研发打包前自检
+
+将[研发通用 Checklist V1.6](references/PrebuildChecklist.md) 工具包解压到游戏源码根目录，保留 `FB-Prebuild/`，向工程 AI 发送 **按 FB-Prebuild/AGENTS.md 只自检**。先查看报告和分阶段用时，再由研发选择是否按编号修复。指定修复与已有 ZIP 核对见[研发使用说明](templates/prebuild/README.md)。维护者可按[打包说明](scripts/README.md#研发自检工具包与报告)在本地生成分发包。
+
+工程 AI 按[执行入口](templates/prebuild/AGENTS.template.md)填写一份[记录](templates/prebuild/PrebuildReport.template.md)，生成修复及影响明细、QA 重点回归清单、可搜索和打印的离线 HTML。工具包、报告和证据全部放在发布目录外。
+
+优先核对 [F01–F18 高频专项](references/PrebuildChecklist.md#高频问题专项必检)，逐号记录已有实现和实测结果。有效限次和频控保留，确认缺失才给建议。同账号多端同步单独验收。包名和游戏名禁用感叹号，逐页对照名称及图内文字。研发完成工程识别、共用模块和适用的 Cocos Creator 专项检查，修复并复验后核对最终 ZIP。**暂缓交测**先修已知问题，**待研发核验**先补本地证据，**可交平台首测**由研发核对文件摘要后上传测试版本。T01–T15、H01–H13、D01–D30 和[官方发布核验](references/PrebuildChecklist.md#meta-官方发布前检查表)逐号保留结果。双方独立测试定稿后再对照明细。提审与上线仍由人工确认。
+
 ## 开始一次测试
 
 在本项目的 Codex 会话中复制对应提示词，填好三项后发送。
