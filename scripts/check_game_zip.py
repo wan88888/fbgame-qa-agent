@@ -161,7 +161,7 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
                                  'PrebuildReport.md', 'PrebuildReport.template.md',
                                  'FB-Prebuild', 'FB-Prebuild-Reports', 'PrebuildRecord.md',
                                  'PrebuildTiming.json', 'QARegression.md', 'PrebuildReport.html', 'prebuild_report.html',
-                                 'build_prebuild_report.py', 'check_game_zip.py') for p in name.split('/'))):
+                                 'build_prebuild_report.py', 'prebuild_recheck.py', 'check_game_zip.py') for p in name.split('/'))):
                         review.append('检查是否混入非发布文件：' + name)
                     with archive.open(item) as stream:
                         packed[name] = digest(stream)  # read to EOF to verify CRC

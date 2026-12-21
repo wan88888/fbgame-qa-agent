@@ -7,7 +7,7 @@ from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / 'validation/prebuild-pilot'
-KIT_NAME = 'FB-Prebuild-V1.6.zip'
+KIT_NAME = 'FB-Prebuild-V1.7.zip'
 KIT_ZIP = re.compile(r'FB-Prebuild-V\d+(?:\.\d+)+(?P<suffix>[-_ (（].*)?\.zip', re.IGNORECASE)
 FILES = {
     'README.md': 'templates/prebuild/README.md',
@@ -15,6 +15,7 @@ FILES = {
     'PrebuildChecklist.md': 'references/PrebuildChecklist.md',
     'PrebuildReport.template.md': 'templates/prebuild/PrebuildReport.template.md',
     'build_prebuild_report.py': 'scripts/build_prebuild_report.py',
+    'prebuild_recheck.py': 'scripts/prebuild_recheck.py',
     'prebuild_report.html': 'scripts/prebuild_report.html',
     'check_game_zip.py': 'scripts/check_game_zip.py',
 }

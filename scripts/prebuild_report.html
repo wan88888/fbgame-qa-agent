@@ -30,7 +30,7 @@ details{background:white;border:1px solid #dae3ec;border-radius:12px;margin:11px
 summary{font-weight:600;padding:16px 20px}summary::marker{color:#68859e}details[open]>summary{border-bottom:1px solid #e8edf4}
 .card:target{outline:2px solid #2a94ba}.card summary{font-size:16px}.number{background:#edf2fa;color:#2a5180;margin-right:6px;font-family:ui-monospace,monospace;display:inline-block}
 .badge{float:right;background:#edf3fa;color:#365574}.card[data-risk="高"] .badge,.card[data-state="已改未验证"] .badge{background:#fff0d2;color:#8b4d06}
-.card[data-state="待修复"] .badge{background:#ffe5e3;color:#a12e24}.card[data-state="已修复并验证"] .badge{background:#d9f5ed;color:#00634e}
+.card[data-state="无法复验"] .badge{background:#eee9fd;color:#573b9b}.card[data-state="待修复"] .badge{background:#ffe5e3;color:#a12e24}.card[data-state="已修复并验证"] .badge{background:#d9f5ed;color:#00634e}
 dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 30px;margin:16px 21px}
 dl div{padding:2px 0}dt{font-size:13px;font-weight:600;color:#59718a}dd{margin:2px 0 0}
 .card a{display:inline-block;margin:0 21px 16px;font-size:14px}
@@ -45,7 +45,7 @@ td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px sol
 </style>
 </head>
 <body>
-<header id="top"><div><div class="top"><span class="label">FB-PREBUILD　/　研发首包自检　V1.6</span><span>$date　·　$mode</span></div>
+<header id="top"><div><div class="top"><span class="label">FB-PREBUILD　/　研发首包自检　V1.7</span><span>$date　·　$mode</span></div>
 <h1>$game <span>$build</span></h1><div class="gate"><strong class="$tone">$gate</strong><span>$reason</span></div></div></header>
 <main><div class="metrics">$metrics</div><p class="note">$note</p>$timing</main>
 <nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
@@ -54,7 +54,7 @@ td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px sol
 <section id="issues"><h2>$issue_title</h2>
 <div class="toolbar">
 <input id="query" type="search" placeholder="搜索编号、模块、影响范围或文件" aria-label="搜索问题">
-<select id="state" aria-label="修复状态"><option value="">全部状态</option><option>待修复</option><option>已改未验证</option><option>已修复并验证</option></select>
+<select id="state" aria-label="修复状态"><option value="">全部状态</option><option>待修复</option><option>已改未验证</option><option>无法复验</option><option>已修复并验证</option></select>
 <select id="risk" aria-label="回归风险"><option value="">全部风险</option><option value="高">高风险</option><option value="中">中风险</option><option value="低">低风险</option></select>
 <button id="reset">重置</button><span id="count" aria-live="polite"></span></div>
 <div class="index">$index</div>

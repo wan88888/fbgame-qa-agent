@@ -22,9 +22,9 @@ summary{font-size:17px;font-weight:650}.control{padding:7px 13px;border-radius:7
 .cards>div{padding-left:20px;border-left:1px solid var(--line)}.cards>div:first-child{border:none;padding-left:0}
 .cards strong{display:block;font-weight:650;font-size:clamp(23px,2.3vw,32px);letter-spacing:-.02em}.cards span{font-weight:550;color:var(--muted)}
 .legend{justify-content:flex-start;margin-top:8px;gap:8px 22px;font-size:13px}.legend b:before{content:"";display:inline-block;border-radius:50%;width:9px;height:9px;background:currentColor;margin-right:6px}
-.s0{color:var(--teal)}.s1,.warning{color:var(--gold)}.s2{color:var(--red)}.s3{color:var(--violet)}.warning:not(:empty){margin:12px 0 0;font-weight:600}
+.s0{color:var(--teal)}.s1,.warning{color:var(--gold)}.s2{color:var(--red)}.s3{color:var(--violet)}.s4{color:var(--muted)}.warning:not(:empty){margin:12px 0 0;font-weight:600}
 .stack,.track{display:flex;width:100%;border-radius:5px;background:var(--track);height:9px;overflow:hidden}
-.part0,.frequency{background:var(--teal)}.part1{background:var(--gold)}.part2{background:var(--red)}.part3{background:var(--violet)}
+.part0,.frequency{background:var(--teal)}.part1{background:var(--gold)}.part2{background:var(--red)}.part3{background:var(--violet)}.part4{background:var(--muted)}
 .grid{display:grid;grid-template-columns:minmax(0,1.92fr) minmax(320px,1fr);gap:16px;align-items:start}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:13px 9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
 th{color:var(--muted);white-space:nowrap;background:var(--paper);font-weight:550}tr:last-child td{border-bottom:none}td:first-child{min-width:86px}td small{font-size:12px}
@@ -34,33 +34,34 @@ th{color:var(--muted);white-space:nowrap;background:var(--paper);font-weight:550
 article{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}article .track{margin:8px 0}article p{margin-top:4px;font-size:13px}
 article button{color:var(--ink)}article .line b{color:var(--teal)}
 #issues{scroll-margin:15px}#issues .scroll{margin-top:12px}#issues td:nth-child(4){min-width:165px}
+#issues details{overflow-wrap:anywhere;margin-top:4px}#issues summary{font-size:12px;color:var(--blue);margin-bottom:0}#issues details small{margin-top:5px}
 .tag{font-weight:600;white-space:nowrap}.tools{justify-content:flex-end}.tools span{font-size:13px;color:var(--muted)}
 details[open] summary{margin-bottom:14px}footer p{margin:6px 0}li{margin-top:6px}
 @media(max-width:1200px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards>div:nth-child(3){padding-left:0;border-left:none}.block{padding:16px}.grid{gap:0}}
 @media(max-width:600px){main{margin-top:16px}.cards{gap:15px 8px}.cards>div{padding-left:9px}.cards strong{font-size:21px}.block{padding:14px}.legend{gap:6px 12px}.tools{justify-content:flex-start}.compare td:nth-child(2){min-width:135px}.duration{display:block}.duration>div{margin:5px 0 0 auto}.scroll td,.scroll th{padding:10px 7px}.control{min-height:40px}}
 @media screen and (max-width:740px){
 .compare table,.compare tbody{display:block}.compare thead{display:none}
-.compare tr{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;border-top:1px solid var(--line);padding:9px 0}
+.compare tr{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;border-top:1px solid var(--line);padding:9px 0}
 .compare .scroll tr td{padding:4px 0;border:none;text-align:center;min-width:0}
-.compare .scroll tr td:first-child{grid-column:span 2;text-align:left;align-self:center}
+.compare .scroll tr td:first-child{grid-column:span 3;text-align:left;align-self:center}
 .compare .scroll tr td:nth-child(2){grid-column:span 3;text-align:right}
 .compare .duration{display:flex;align-items:center;gap:5px}.duration>div{width:72px;margin:0}
 .compare td:nth-child(n+3):before{display:block;font-size:11px;color:var(--muted)}
 .compare td:nth-child(3):before{content:"问题"}.compare td:nth-child(4):before{content:"已验证"}
-.compare td:nth-child(5):before{content:"已改未验"}.compare td:nth-child(6):before{content:"待修复"}.compare td:nth-child(7):before{content:"待核对"}}
+.compare td:nth-child(5):before{content:"已改未验"}.compare td:nth-child(6):before{content:"待修复"}.compare td:nth-child(7):before{content:"无法复验"}.compare td:nth-child(8):before{content:"待核对"}}
 @media print{body{--ink:#132432;--card:white;--paper:white;--muted:#364d61;--line:#ccc;--blue:#2458ac;--teal:#027465;--red:#b62c2c;--gold:#965000;--violet:#654499;--track:#e5e9ee;print-color-adjust:exact}main{width:100%;margin:0}.grid{display:block}.block{padding:10px}.scroll{overflow:visible}.tools,.control{display:none}.cards{grid-template-columns:repeat(4,1fr)}.cards strong{font-size:18px}table{font-size:10px}th,td{padding:6px;white-space:normal}tr,article{break-inside:avoid}tr[hidden]{display:table-row}h2,summary{break-after:avoid}}
 </style>
 </head>
 <body>
 <main>
 <header>
-<div><p class="subtitle">FACEBOOK 小游戏　 /　 $week</p><h1>研发自检周报</h1>$demo</div>
+<div><p class="subtitle">FACEBOOK 小游戏　 /　 $week　 /　 V1.7</p><h1>研发自检周报</h1>$demo</div>
 <div class="line"><span>$period</span><button class="control" id="print">打印完整周报</button></div>
 </header>
 <section class="block">
 <div class="cards">$cards</div>
 <div class="stack" aria-hidden="true">$distribution</div>
-<div class="legend"><b class="s0">已修复并验证 $fixed</b><b class="s1">已改未验证 $changed</b><b class="s2">待修复 $todo</b><b class="s3">待核对 $conflict</b></div>
+<div class="legend"><b class="s0">已修复并验证 $fixed</b><b class="s1">已改未验证 $changed</b><b class="s2">待修复 $todo</b><b class="s3">无法复验 $blocked</b><b class="s4">待核对 $conflict</b></div>
 <p class="warning">$pending</p>
 </section>
 <div class="grid">
@@ -73,11 +74,11 @@ $games</section>
 <div class="line"><h2>问题明细</h2><div class="tools"><span id="scope" aria-live="polite"></span><button class="control" id="open">只看未关闭</button><button class="control" id="clear">显示全部</button></div></div>
 $details
 </section>
-<details class="block"><summary>轮次明细与四阶段用时</summary><p class="sub">指定修复中的自检为修前复查。执行合计不含明确暂停，横线表示未执行。当轮问题可能包含之前已登记的编号。比较效率时请同时核对范围与本地待核验项。</p>$runs</details>
+<details class="block"><summary>轮次明细与四阶段用时</summary><p class="sub">只自检中的历史复验计入自检时长。指定修复中的自检为修前复查。执行合计不含明确暂停，横线表示未执行。当轮问题可能包含之前已登记的编号。比较效率时请同时核对范围与本地待核验项。</p>$runs</details>
 <section class="block"><h2>数据核对</h2><p class="sub">$quality</p>$warnings
 <footer>
 <p>按报告日期归周，周一至周日。以游戏名、BUG 编号和标题识别同一问题，取本周最后一次明确记录。后续报告未提及的问题保留原状态。仅有修复报告的历史问题也计入本周涉及的问题。</p>
-<p>已验证修复占比为已修复并验证数除以去重问题数。依据研发报告，尚不能推断玩家端 QA 通过或提审结果。计时缺失的轮次不进入时长统计。时长四舍五入到秒。</p>
+<p>无法复验和已改未验证均计入未关闭。已验证修复占比为已修复并验证数除以去重问题数。依据研发报告，尚不能推断玩家端 QA 通过或提审结果。计时缺失的轮次不进入时长统计。时长四舍五入到秒。</p>
 <p>主关联项按 F、T、H、D、L 的顺序取首个，同款游戏同一项只计一次。内容相近但编号不同的项需人工核对。同一项也可能涉及不同根因。</p>
 </footer></section>
 </main>
@@ -95,10 +96,12 @@ document.querySelectorAll('button[data-code]').forEach(b=>b.onclick=()=>selectRo
 document.getElementById('clear').onclick=()=>selectRows('全部',()=>true,false);
 document.getElementById('open').onclick=()=>selectRows('未关闭',d=>d.state!=='已修复并验证',false);
 document.getElementById('print').onclick=()=>window.print();
-const log=document.querySelector('details');
-let previous=false;
-window.addEventListener('beforeprint',()=>{previous=log.open;log.open=true});
-window.addEventListener('afterprint',()=>{log.open=previous});
+let previous=[];
+window.addEventListener('beforeprint',()=>{
+  previous=[...document.querySelectorAll('details:not([open])')];
+  for(const item of previous) item.open=true;
+});
+window.addEventListener('afterprint',()=>{for(const item of previous) item.open=false});
 selectRows('全部',()=>true,false);
 </script>
 </body>

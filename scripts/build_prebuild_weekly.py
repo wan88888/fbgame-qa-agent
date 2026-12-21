@@ -13,8 +13,15 @@ import sys
 from zipfile import BadZipFile, ZipFile
 import zlib
 
-FIXED, CHANGED, OPEN, CONFLICT = '已修复并验证', '已改未验证', '待修复', '待核对'
-STATES = (FIXED, CHANGED, OPEN, CONFLICT)
+if __package__:
+    from .prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+else:
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+
+CONFLICT = '待核对'
+STATES = (FIXED, CHANGED, OPEN, BLOCKED, CONFLICT)
 MODES = ('只自检', '自检并修复', '只修复', '查 ZIP')
 STAGES = ('自检', '修复', '复验', '生成报告', '执行合计')
 LIMIT = 8 * 1024**2
@@ -60,12 +67,18 @@ def milliseconds(value):
     return ((h * 60 + minute) * 60 + second) * 1000 + ms
 
 
-def defect(code, title, level, status, refs):
+def defect(code, title, level, status, refs, fields):
     check(re.fullmatch(r'BUG-\d{3,}', code) and title.strip(), '缺少问题编号或标题')
-    check(level in ('P0', 'P1', 'P2', 'P3') and status in STATES[:3], '问题分级或状态错误')
+    check(level in ('P0', 'P1', 'P2', 'P3') and status in STATES[:-1], '问题分级或状态错误')
     codes = re.split(r'[、，,\s]+', refs.strip())
     check(all(re.fullmatch(r'[FTHD]\d\d|L\d\.\d', k) for k in codes), '关联项格式错误')
-    return dict(id=code, title=title.strip(), level=level, state=status, refs=codes)
+    item = dict(id=code, title=title.strip(), level=level, state=status, refs=codes)
+    if any(k in fields for k in RECHECK):
+        check(outcome(fields) == status and f' · {code} · ' in fields['历史来源'],
+              f'{code} 复验状态或来源不符')
+        check(fields.get('新增回归') == '否', '只读复验不能登记新增回归')
+        item['recheck'] = {k: fields[k] for k in RECHECK}
+    return item
 
 
 def markdown(text):
@@ -79,14 +92,14 @@ def markdown(text):
         header, _, body = part.partition('\n')
         ident, _, title = header.partition(' ')
         values = dict(re.findall(r'^- ([^｜\n]+)｜(.*)$', body, re.M))
-        bugs.append(defect(ident, title, values['等级'], values['状态'], values['关联项']))
+        bugs.append(defect(ident, title, values['等级'], values['状态'], values['关联项'], values))
     timed = one(r'^## 实际耗时(.*?)^## 摘要', text) if '## 实际耗时' in text else ''
     times = [c.strip() for c in one(r'^\| (.*?) \|$', timed.split('---|\n')[-1]).split('|')] if timed else []
     return meta, count, bugs, timed, times
 
 
 def html_report(text):
-    # Read only the fixed elements of the V1.6 template. Never load scripts or links.
+    # Read only the fixed elements of the template. Never load scripts or links.
     summary = one(r'<details id="summary">(.*?)</details>', text)
     meta = {unescape(k): unescape(v) for k, v in re.findall(r'<td>([^<]*)</td><td>([^<]*)</td>', summary)}
     count = int(one(r'确认缺陷<strong>(\d+)</strong>', text))
@@ -95,8 +108,8 @@ def html_report(text):
     for ident, state, body in re.findall(r'<details class="card" id="([^"]+)" data-state="([^"]+)"[^>]*>(.*?)</details>', section, re.S):
         title = unescape(one(r'class="number">[^<]*</span> (.*?) <span class="badge">', body))
         level = one(r'class="badge">(P\d) · ', body)
-        refs = unescape(one(r'<dt>关联项</dt><dd>([^<]+)</dd>', body))
-        bugs.append(defect(ident, title, level, state, refs))
+        fields = {k: unescape(v) for k, v in re.findall(r'<dt>([^<]+)</dt><dd>([^<]*)</dd>', body)}
+        bugs.append(defect(ident, title, level, state, fields['关联项'], fields))
     timed = one(r'<div class="timing">(.*?)</small>', text) if 'class="timing"' in text else ''
     return meta, count, bugs, timed, re.findall(r'<b>([^<]*)</b>', timed)
 
@@ -132,8 +145,16 @@ def parse(text):
         check(end - start >= values[-1], '总历时小于执行合计')
     else:
         check(all(v is None for v in values), '计时不完整')
-    check(mode not in ('只自检', '查 ZIP') or
-          (values[1:3] == [None, None] and all(b['state'] == OPEN for b in bugs)), '只读报告出现修改')
+    if mode in ('只自检', '查 ZIP'):
+        check(values[1:3] == [None, None], '只读报告出现修改')
+    version17 = ('研发首包自检　V1.7</span>' in text if is_html else
+                 text.startswith('# 研发首包自检报告 · V1.7\n'))
+    for b in bugs:
+        if 'recheck' in b:
+            check(mode == '只自检' and version17, '复验来源版本或模式不符')
+        else:
+            check(b['state'] != BLOCKED and (mode not in ('只自检', '查 ZIP') or b['state'] == OPEN),
+                  '缺少只读复验依据')
     simulated = bool(re.search('模拟示例|模拟案例|非真实验收|样例数据', game + meta.get('首要原因', '')))
     run = re.search(r'<!-- FB-Prebuild-Run ([0-9a-f]{32}) -->', text)
     return dict(game=game, build=build, mode=mode, day=day, start=start, end=end, times=values,
@@ -220,6 +241,7 @@ def digest(runs, warnings):
         candidates = [b for b in same_day if b['end'] in (None, current['end'])]
         if len({b['state'] for b in candidates}) > 1:
             current['state'] = CONFLICT
+            current.pop('recheck', None)
             warnings.append(f"{current['game']} {current['id']} 同日状态冲突，缺少明确先后顺序")
         current['hits'] = len(history)
         latest.append(current)
@@ -303,7 +325,7 @@ def bar(percent, kind=''):
 def render(data):
     games, issues, repeats = data['games'], data['issues'], data['repeats']
     n, count = len(games), len(issues)
-    fixed, changed, todo, conflict = [data['counts'].get(k, 0) for k in STATES]
+    fixed, changed, todo, blocked, conflict = [data['counts'].get(k, 0) for k in STATES]
     risky = sum(b['level'] in ('P0', 'P1') and b['state'] != FIXED for b in issues)
     rate = f'{fixed / count:.0%}' if count else '—'
     summary = [('游戏', str(n) + ' 款', f"{data['runs']} 轮有效报告"),
@@ -339,8 +361,12 @@ def render(data):
     issue_rows = []
     for b in issues:
         state = b['state']
+        title = e(b['title'])
+        if 'recheck' in b:
+            evidence = ''.join(f'<small><b>{key}</b>　{e(b["recheck"][key])}</small>' for key in RECHECK)
+            title += f'<details><summary>只读复验依据</summary>{evidence}</details>'
         issue_rows.append(tr([e(b['game']) + '<small>' + e(b['build']) + '</small>',
-                              e(b['id']), b['level'], e(b['title']),
+                              e(b['id']), b['level'], title,
                               f'<span class="tag s{STATES.index(state)}">{state}</span>',
                               e('、'.join(b['refs'])), str(b['hits'])],
                              f''' data-game="{e(b['game'])}" data-code="{b['primary']}" data-state="{state}"'''))
@@ -353,10 +379,10 @@ def render(data):
     return template.substitute(
         week=data['week'], period=data['monday'] + ' 至 ' + data['sunday'],
         demo='<strong class="demo">模拟示例 · 数据与耗时均为虚构</strong>' if data['demo'] else '',
-        cards=cards, fixed=fixed, changed=changed, todo=todo, conflict=conflict,
+        cards=cards, fixed=fixed, changed=changed, todo=todo, blocked=blocked, conflict=conflict,
         distribution=''.join(f'<i class="part{i}" style="width:{v*100/(count or 1):.4f}%"></i>'
-                             for i, v in enumerate((fixed, changed, todo, conflict))),
-        games=table(['游戏', '全量自检累计', '问题', '已验证', '已改未验', '待修复', '待核对'], comparison),
+                             for i, v in enumerate((fixed, changed, todo, blocked, conflict))),
+        games=table(['游戏', '全量自检累计', '问题', '已验证', '已改未验', '待修复', '无法复验', '待核对'], comparison),
         topics=''.join(topics),
         details=table(['游戏 / 最近构建', '编号', '等级', '问题', '最近状态', '关联项', '出现轮次'], issue_rows),
         runs=table(['游戏', '构建', '日期', '模式', *STAGES, '当轮问题', '本地待核验项'], run_rows),
