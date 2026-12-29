@@ -8,7 +8,7 @@ import re
 import sqlite3
 import unicodedata
 from collections import defaultdict
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from build_repair_pack import check, clean, load_run, need, read, rows
@@ -123,31 +123,38 @@ def suggest(sources):
         print("通用经验索引不可用，请核对 review_memory.py check 并按原场景手工查漏")
 
 
-def observations(run, entries):
-    """Read one explicitly selected, finalized first round. Nothing from the live browser."""
-    from review_run import STATES as CASE_STATES, SOURCES, sample_of, table_rows
-    from review_feedback import assess
+def round_key(info, case_text, validation):
+    from review_run import sample_of
 
-    info = load_run(run)
-    check(info.mode == "完整提审", "专项回归不纳入首轮经验统计")
+    run = info.root
     sample = need(sample_of(read(run, "TestTask.md")), "匿名样本编号")
-    case_text = read(run, "TestCases.md")
-    validation = read(run, "PromptValidation.md")
     check(case_text.startswith(f"# {info.game} · 探索式测试用例\n") and
           f"\n运行编号 {info.number} · " in case_text.partition("\n|")[0],
           "用例与本轮游戏或运行编号不符")
     check(validation.startswith(f"# {info.game} · ReviewPrompt ") and
           f"游戏构建 {info.build} · 运行编号 {info.number} · " in validation.partition("\n## ")[0] and
           f"\n## 样本 {sample} · " in validation, "复核材料与本轮游戏、构建、运行或样本不符")
-    key = hashlib.sha256(json.dumps([sample.casefold(), info.number]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([sample.casefold(), info.number]).encode()).hexdigest()
+
+
+def observations(run, entries):
+    from review_run import case_rows
+    from review_feedback import assess
+
+    info = load_run(run)
+    check(info.mode == "完整提审", "专项回归不纳入首轮经验统计")
+    case_text = read(run, "TestCases.md")
+    key = round_key(info, case_text, read(run, "PromptValidation.md"))
     _, findings = assess(run)
+    return key, usage_records(key, info, entries, case_rows(case_text), findings)
+
+
+def usage_records(key, info, entries, current, findings):
     reviewed = {bug for group, verdict in findings if verdict != "待核" for bug in group}
-    cases, linked, seen = defaultdict(set), defaultdict(set), set()
-    for row in table_rows(case_text, "TC 编号", 9):
-        tc, source, refs, state = row[0], row[1], row[2], row[7]
-        check(re.fullmatch(r"TC-\d+", tc) and tc not in seen and source in SOURCES
-              and state in CASE_STATES, "请核对用例编号、来源及状态")
-        seen.add(tc)
+    cases, linked = defaultdict(set), defaultdict(set)
+    check(current, "用例表为空，不能覆盖已登记的经验")
+    for tc, row in current.items():
+        refs, state = row[2], row[7]
         ids = set(TAG.findall(refs))
         check("EXP-" not in TAG.sub("", refs) and ids <= entries.keys(), f"{tc} 经验编号无效")
         if not ids or state not in ("PASS", "FAIL"):
@@ -159,18 +166,18 @@ def observations(run, entries):
         for code in ids:
             cases[code].add(tc)
             linked[code].update(bugs)
-    check(seen, "用例表为空，不能覆盖已登记的经验")
     records = []
     for code, uses in cases.items():
         # One adjudicated issue can include several AI IDs and several reproductions.
         verdicts = [verdict for ids, verdict in findings if linked[code].intersection(ids)]
         records.append((key, code, info.date, len(uses), verdicts.count("有效"), verdicts.count("误报"),
                         len(linked[code] - reviewed)))
-    return key, records
+    return records
 
 
-def sync(run, entries):
-    key, records = observations(run, entries)
+@contextmanager
+def replace_usage(key, records):
+    """Roll back the ledger if the caller cannot publish its review."""
     check(not any(p.is_symlink() for p in (DB.parent.parent, DB.parent, DB)), "经验库不可为符号链接")
     DB.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with closing(sqlite3.connect(DB)) as db, db:
@@ -181,9 +188,16 @@ def sync(run, entries):
           PRIMARY KEY (sample, experience))""")
         db.execute("DELETE FROM usage WHERE sample=?", (key,))
         db.executemany("INSERT INTO usage VALUES (?,?,?,?,?,?,?)", records)
-    print(f"本轮同步 {len(records)} 条经验，实测关联 {sum(r[3] for r in records)} 次，"
-          f"人工确认命中 {sum(r[4] for r in records)}，误报 {sum(r[5] for r in records)}，"
-          f"待核编号 {sum(r[6] for r in records)}。同一问题可关联多条经验")
+        yield
+
+
+def sync(run, entries):
+    key, records = observations(run, entries)
+    with replace_usage(key, records):
+        totals = [sum(r[i] for r in records) for i in range(3, 7)]
+    print(f"本轮同步 {len(records)} 条经验，实测关联 {totals[0]} 次，"
+          f"人工确认命中 {totals[1]}，误报 {totals[2]}，"
+          f"待核编号 {totals[3]}。同一问题可关联多条经验")
 
 
 def statistics(entries):

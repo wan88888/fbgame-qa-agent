@@ -1,14 +1,20 @@
 # Facebook Instant Games 提审前测试
 
-当前版本 **V2.4.0**。仍只需游戏名称、玩家入口和构建版本。首轮从第一局的实际玩法选择[探索场景](references/exploration/README.md)，专项回归按[首轮原编号](prompts/ReviewPrompt.md#专项回归验收)验收。无需另加提示词。
+当前版本 **V2.5.0**。仍只需游戏名称、玩家入口和构建版本。首轮从第一局的实际玩法选择[探索场景](references/exploration/README.md)，专项回归按[首轮原编号](prompts/ReviewPrompt.md#专项回归验收)验收。无需另加提示词。
 
 **Codex 首轮测试 → 人工二测 → 研发修复 → 按原 Bug 编号回归 → 人工放行。** 新测试使用[当前 ReviewPrompt](prompts/ReviewPrompt.md)，历史报告按[登记版本查阅规范](#prompt-版本与归档)。各环节的职责和交付物见[阶段验收](references/StageAcceptance.md)。
 
+## 自动复盘
+
+V2.5.0 在每次测试交付时把[自动复盘](scripts/README.md#自动复盘)写入本轮 `PromptValidation.md`。首轮列出未覆盖入口、受阻用例、证据缺口和可补的对照。阶段性交付保留待办，补测更新原记录。专项回归按原编号给出未解决项和下一步，新增缺陷单列。单独生成修复包不触发复盘。
+
+人工二测独立定稿后，在原对话发来清单即可。Codex 登记对照并自动做第二次复盘，区分漏报主因、误报、条件差异和待核项。反馈补齐或更正后按同一轮重算。无需另发“总结测试经验”。如需将有据可查的新方法写入公共规范，仍使用[原指令](#在日常测试中验证和改进)。
+
 ## 测试经验长期记忆
 
-V2.4.0 将[六类探索场景](references/exploration/README.md)整理为可以按玩法和画面信号检索的[经验索引](references/experience_index.json)。开测指令不变。Codex 根据当前功能提示可验证的对照和误判边界，实际采用后在对应 TC 记录 EXP 编号。专项回归仅围绕原缺陷。串行测试、账号保护、团队必检和人工放行要求保持不变。
+项目将[六类探索场景](references/exploration/README.md)整理为可以按玩法和画面信号检索的[经验索引](references/experience_index.json)。开测指令不变。Codex 根据当前功能提示可验证的对照和误判边界，实际采用后在对应 TC 记录 EXP 编号。专项回归仅围绕原缺陷。串行测试、账号保护、团队必检和人工放行要求保持不变。
 
-例如在项目根目录运行 `python3 -B scripts/review_memory.py search "激励广告 冷却 余次"` 可查看冷却和次数上限的不同验证方法。首轮不读历史缺陷或人工反馈。发送“总结测试经验”后，按本轮证据维护通用方法，并在本地统计实测、人工确认命中、误报及待核编号。详见[使用与维护](scripts/ExperienceMemory.md)。
+例如在项目根目录运行 `python3 -B scripts/review_memory.py search "激励广告 冷却 余次"` 可查看冷却和次数上限的不同验证方法。首轮不读历史缺陷或人工反馈。首轮完成后自动在本地统计实测及待核编号，人工对照后更新确认命中和误报。详见[使用与维护](scripts/ExperienceMemory.md)。
 
 ## 研发打包前自检
 
@@ -110,7 +116,7 @@ V2.4.0 将[六类探索场景](references/exploration/README.md)整理为可以�
 
 ## 在日常测试中验证和改进
 
-在原测试对话中发送一句话即可复盘。新对话可补一行 `样本编号：B` 或提供运行目录。人工二测已定稿时可附上记录，按[首轮质量对照标准](references/StageAcceptance.md#用日常测试改进首轮质量)复核漏测和误报。
+如果要把复盘中验证过的通用方法纳入项目规范，在原测试对话中发送下方指令。新对话可补一行 `样本编号：B` 或提供运行目录。人工二测已定稿时可附上记录，按[首轮质量对照标准](references/StageAcceptance.md#用日常测试改进首轮质量)复核漏测和误报。
 
 ```text
 总结测试经验

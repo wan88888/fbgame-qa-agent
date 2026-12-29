@@ -17,7 +17,7 @@
 
 ## 研发修复包
 
-<!-- 完整提审和专项回归均由 Codex 在项目根目录执行 python3 scripts/build_repair_pack.py "<本轮运行目录>"，保留以下两个标记。 -->
+<!-- 完整提审和专项回归均由 Codex 在项目根目录执行 python3 scripts/build_repair_pack.py "<本轮运行目录>" --delivery，保留以下两个标记。 -->
 <!-- repair-pack:start -->
 尚未生成研发修复包。
 <!-- repair-pack:end -->

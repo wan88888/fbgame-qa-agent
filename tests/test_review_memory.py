@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class MemoryTests(unittest.TestCase):
+class ProjectFixture(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -35,6 +35,33 @@ class MemoryTests(unittest.TestCase):
                        *args, tool="review_run")
         return self.root / out.splitlines()[0]
 
+    def finalized(self, epoch=1797500000):
+        run = self.start(epoch)
+        bugs = run / "BugList.md"
+        bugs.write_text(bugs.read_text().split("\n## BUG-")[0]+''.join(f"""
+## BUG-{i:02} · 余额不足
+| 严重程度 | P1 |
+| 复现步骤 | 操作 |
+| 预期结果 | 结果 |
+| 实际结果 | 异常 |
+| 实测复现率 | 1/1 |
+| 修复建议 | 检查反馈 |
+""" for i in (1,2,3)))
+        report = run / "TestReport.md"
+        text = re.sub(r"(?m)^\| \{\{数量\}\}.*独立新增.*", "| 0 | 3 | 0 | 0 | 3 |", report.read_text())
+        text = text.replace("{{FAIL / INCONCLUSIVE / PASS，实测后选一项}}", "FAIL")
+        report.write_text(re.sub(r"\{\{.*?\}\}", "完成", text))
+        cases = run / "TestCases.md"
+        cases.write_text(cases.read_text()+"""
+| TC-01 | 专项 | F-01 EXP-012 | 余额 | 对照 | 正常 | 异常 | FAIL | BUG-01、BUG-02 private-proof |
+| TC-02 | 现场 | F-01 EXP-012 | 余额 | 重做 | 正常 | 异常 | FAIL | BUG-01、BUG-03 |
+| TC-03 | 常规 | F-02 EXP-027 | 冷却 | 对照 | 等待 | 受阻 | BLOCKED | 未验证 |
+| TC-04 | 常规 | F-01 EXP-012 | 余额 | 对照 | 正常 | 正常 | PASS | 记录 |
+""")
+        return run
+
+
+class MemoryTests(ProjectFixture):
     def test_catalog_uses_exact_source_and_read_only_queries(self):
         self.assertIn("6 类", self.cli("check"))
         hits = json.loads(self.cli("search", "激励广告 余次 冷却 private-marker", "--json"))
@@ -100,31 +127,6 @@ class MemoryTests(unittest.TestCase):
         out = self.cli("explore",run,tool="review_run")
         self.assertIn("索引不可用",out)
         self.assertIn("受阻 F-03",out)
-
-    def finalized(self, epoch=1797500000):
-        run = self.start(epoch)
-        bugs = run / "BugList.md"
-        bugs.write_text(bugs.read_text().split("\n## BUG-")[0]+''.join(f"""
-## BUG-{i:02} · 余额不足
-| 严重程度 | P1 |
-| 复现步骤 | 操作 |
-| 预期结果 | 结果 |
-| 实际结果 | 异常 |
-| 实测复现率 | 1/1 |
-| 修复建议 | 检查反馈 |
-""" for i in (1,2,3)))
-        report = run / "TestReport.md"
-        text = re.sub(r"(?m)^\| \{\{数量\}\}.*独立新增.*", "| 0 | 3 | 0 | 0 | 3 |", report.read_text())
-        text = text.replace("{{FAIL / INCONCLUSIVE / PASS，实测后选一项}}", "FAIL")
-        report.write_text(re.sub(r"\{\{.*?\}\}", "完成", text))
-        cases = run / "TestCases.md"
-        cases.write_text(cases.read_text()+"""
-| TC-01 | 专项 | F-01 EXP-012 | 余额 | 对照 | 正常 | 异常 | FAIL | BUG-01、BUG-02 private-proof |
-| TC-02 | 现场 | F-01 EXP-012 | 余额 | 重做 | 正常 | 异常 | FAIL | BUG-01、BUG-03 |
-| TC-03 | 常规 | F-02 EXP-027 | 冷却 | 对照 | 等待 | 受阻 | BLOCKED | 未验证 |
-| TC-04 | 常规 | F-01 EXP-012 | 余额 | 对照 | 正常 | 正常 | PASS | 记录 |
-""")
-        return run
 
     def test_sync_deduplicates_reviews_and_replaces_only_one_round(self):
         run = self.finalized()

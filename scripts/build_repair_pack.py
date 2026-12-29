@@ -10,6 +10,7 @@ import html
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 from collections import Counter
@@ -551,6 +552,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, help="本轮运行目录")
     parser.add_argument("--baseline", type=Path, help="回归首轮目录，默认取任务登记的首轮目录")
+    parser.add_argument("--delivery", action="store_true", help="测试交付时校验打包后自动复盘，独立打包不加")
     args = parser.parse_args()
     try:
         output, totals, gaps = build(args.run, args.baseline)
@@ -562,6 +564,12 @@ def main():
     print("ZIP", str(output) + ".zip")
     print("HTML", output / "index.html")
     print("文件校验通过。请核对图文、脱敏和离线交互后填写报告的交付复核。")
+    if args.delivery:
+        try:
+            from review_retro import review
+            review(args.run, baseline=args.baseline)
+        except (ImportError, ValueError, OSError, sqlite3.Error) as exc:
+            parser.exit(1, f"本次修复包已校验并保留，自动复盘未完成。{exc}\n")
 
 
 if __name__ == "__main__":

@@ -215,6 +215,15 @@ def has_pass_record(row):
                     for cell in (row[6], row[8])))
 
 
+def fixed_case_gaps(row, cases):
+    # Only column two lists current-round cases. Historical steps can cite old IDs.
+    refs = set(re.findall(r"TC-\d+", row[1]))
+    if not refs:
+        return "修复结论缺本轮 TC", []
+    gaps = sorted(ref for ref in refs if not has_pass_record(cases.get(ref)))
+    return ("修复结论待核对关联用例" if gaps else ""), gaps
+
+
 def regression_progress(run, task, cases):
     """List gaps while the regression table is still being filled in. Never accept a fix."""
     ref = task.get("首轮目录", "")
@@ -252,13 +261,9 @@ def regression_progress(run, task, cases):
         elif row[4] == "阻塞":
             print("阻塞待回访", code)
         elif row[4].startswith("已验证修复"):
-            # Only the second column lists current-round cases. Historical steps can cite old IDs.
-            refs = set(re.findall(r"TC-\d+", row[1]))
-            if not refs:
-                print("修复结论缺本轮 TC", code)
-            gaps = sorted(ref for ref in refs if not has_pass_record(cases.get(ref)))
-            if gaps:
-                print("修复结论待核对关联用例", code, "、".join(gaps))
+            label, gaps = fixed_case_gaps(row, cases)
+            if label:
+                print(f"{label} {code} {'、'.join(gaps)}".rstrip())
     for code in entries.keys() - first.issues.keys():
         print("非首轮原编号", code)
     from review_memory import suggest
@@ -267,42 +272,24 @@ def regression_progress(run, task, cases):
              for code, item in first.issues.items()])
 
 
-def explore(run):
-    """Keep first-round exploration blind. Only regressions use the registered baseline."""
-    task = fields(read(run, "TestTask.md"))
-    mode = task.get("测试类型")
-    check(mode in ("完整提审", "专项回归"), "请核对测试类型")
-    groups = defaultdict(list)
+def case_rows(text):
     cases = {}
-    for row in table_rows(read(run, "TestCases.md"), "TC 编号", 9):
+    for row in table_rows(text, "TC 编号", 9):
         code, source, status = row[0], row[1], row[7]
         check(re.fullmatch(r"TC-\d+", code) and code not in cases, "请核对 TC 编号")
         check(source in SOURCES and status in STATES, f"{code} 来源或状态错误")
         cases[code] = row
-        if status == "PASS" and not has_pass_record(row):
-            groups["PASS 待补实际结果或证据"].append(code)
-        elif status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
-            groups["失败待核对归因或关联"].append(code)
-        elif status in ("BLOCKED", "NOT TESTED"):
-            groups[status].append(code)
+    return cases
 
-    def show(label):
-        if groups[label]:
-            print(label, "、".join(groups[label]))
 
-    if mode == "专项回归":
-        print("专项回归仅核对原编号、正常对照及相邻路径")
-        regression_progress(run, task, cases)
-        for label in ("失败待核对归因或关联", "PASS 待补实际结果或证据", "NOT TESTED", "BLOCKED"):
-            show(label)
-        return
-
+def feature_gaps(run, cases, groups):
+    """Share first-round feature checks between live exploration and local review."""
     links = defaultdict(set)
     for tc, row in cases.items():
         for feature in re.findall(r"(?<![A-Za-z0-9])F-\d+(?![A-Za-z0-9])", row[2]):
             links[feature].add(tc)
     features = set()
-    from review_memory import TAG, suggest
+    from review_memory import TAG
     signals = []
     for row in rows(read(run, "FeatureList.md")):
         if not row or not re.fullmatch(r"F-\d+", row[0]):
@@ -340,6 +327,38 @@ def explore(run):
             groups["核对同行是否已有正常对照"].append(tc)
     for code in sorted(links.keys() - features):
         groups["功能清单缺编号"].append(code)
+    return signals
+
+
+def explore(run):
+    """Keep first-round exploration blind. Only regressions use the registered baseline."""
+    task = fields(read(run, "TestTask.md"))
+    mode = task.get("测试类型")
+    check(mode in ("完整提审", "专项回归"), "请核对测试类型")
+    groups = defaultdict(list)
+    cases = case_rows(read(run, "TestCases.md"))
+    for code, row in cases.items():
+        status = row[7]
+        if status == "PASS" and not has_pass_record(row):
+            groups["PASS 待补实际结果或证据"].append(code)
+        elif status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
+            groups["失败待核对归因或关联"].append(code)
+        elif status in ("BLOCKED", "NOT TESTED"):
+            groups[status].append(code)
+
+    def show(label):
+        if groups[label]:
+            print(label, "、".join(groups[label]))
+
+    if mode == "专项回归":
+        print("专项回归仅核对原编号、正常对照及相邻路径")
+        regression_progress(run, task, cases)
+        for label in ("失败待核对归因或关联", "PASS 待补实际结果或证据", "NOT TESTED", "BLOCKED"):
+            show(label)
+        return
+
+    from review_memory import suggest
+    signals = feature_gaps(run, cases, groups)
     print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
     for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
                   "PASS 待补实际结果或证据", "NOT TESTED", "检查是否还需边界或冲突对照",
@@ -412,6 +431,24 @@ def sampling_summary(run):
           f"采样受限 {counts['gaps']} 批，争用 {counts['busy']} 次，中断 {counts['interrupted']} 次")
 
 
+def team_rows(text, mode):
+    team = {}
+    expected = {r[0]: r[1] for r in rows(read(ROOT / "templates", "ReviewChecklist.md"))
+                if re.fullmatch(r"T\d+", r[0])}
+    for row in rows(text):
+        code = row[0]
+        if not re.match(r"T\d", code):
+            continue
+        check(len(row) == 5 and expected.get(code) == row[1] and code not in team, f"核实必检行 {code}")
+        status = row[2]
+        check(status in STATES, f"{code} 状态错误")
+        team[code] = row
+    if mode == "完整提审":
+        check(len(expected) == 15, "请核对必检模板")
+        check(team.keys() == expected.keys(), f"缺必检行 {sorted(expected.keys() - team.keys())}")
+    return team
+
+
 def summary(run):
     mode = fields(read(run, "TestTask.md")).get("测试类型")
     check(mode in ("完整提审", "专项回归"), "请核对测试类型")
@@ -431,23 +468,13 @@ def summary(run):
             executed[row[1]] += 1
         history.update(re.findall(r"(?<![A-Za-z0-9])H\d+", row[2]))
     check(cases, "请登记实际用例或入口受阻情况")
-    expected = {r[0]: r[1] for r in rows(read(ROOT / "templates", "ReviewChecklist.md"))
-                if re.fullmatch(r"T\d+", r[0])}
-    for row in rows(read(run, "ReviewChecklist.md")):
-        code = row[0]
-        if not re.match(r"T\d", code):
-            continue
-        check(len(row) == 5 and expected.get(code) == row[1] and code not in team, f"核实必检行 {code}")
+    for code, row in team_rows(read(run, "ReviewChecklist.md"), mode).items():
         status = row[2]
-        check(status in STATES, f"{code} 状态错误")
         if status in ("PASS", "FAIL", "BLOCKED"):
             need(row[3], code + " 实测结果及证据或停点")
         if status in ("BLOCKED", "NOT TESTED", "N/A"):
             need(row[4], code + " 缺口或不适用依据")
         team[code] = status
-    if mode == "完整提审":
-        check(len(expected) == 15, "请核对必检模板")
-        check(team.keys() == expected.keys(), f"缺必检行 {sorted(expected.keys() - team.keys())}")
     valid_h = {f"H{i:02}" for i in range(1, 14)}
     check(history <= valid_h, f"未知历史编号 {sorted(history - valid_h)}")
     counts("TC", cases)
