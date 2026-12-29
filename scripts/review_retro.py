@@ -11,6 +11,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import review_memory as memory
+import review_strategy as strategy
 from build_repair_pack import STATES as OUTCOMES, check, compare, fields, load_run, need, read
 from check_team_checks import verify
 from review_evaluation import evaluation_context
@@ -188,6 +189,18 @@ def review(run, *, feedback=False, baseline=None):
     if done and full:
         records = memory.usage_records(key, info, entries, cases, findings)
         lines += lessons(info, cases, findings, entries)
+        policy = info.task.get("探索策略", strategy.DEFAULT)
+        strategy.parse(policy)
+        if policy != strategy.DEFAULT:
+            lines.append("本轮探索策略 · " + policy + "。仅调整同级建议顺序。")
+        if feedback and progress == "完整":
+            if policy == strategy.DEFAULT and pair == "-":
+                for code in sorted(strategy.proposals(result, records, entries)):
+                    lines.append(f"排序候选 {code} · 有同类场景遗漏且首轮未用，先核对可见信号和正常对照。未启用试验。")
+            if policy.startswith(("试用 ", "采用 ")):
+                code = strategy.parse(policy)[1]
+                hits = strategy.priority_hits(result, cases)[code]
+                followup.append(f"{code} 提前采用并确认同类命中 {hits} 项，需与独立对照核实。")
         for _, code, _, used, hits, false, pending in sorted(records):
             lines.append(f"{code} · {memory.plain(entries[code]['trigger'])} · 实测 {used} TC"
                          f" · 确认命中 {hits} · 误报 {false} · 待核编号 {pending}")

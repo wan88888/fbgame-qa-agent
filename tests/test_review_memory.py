@@ -35,8 +35,8 @@ class ProjectFixture(unittest.TestCase):
                        *args, tool="review_run")
         return self.root / out.splitlines()[0]
 
-    def finalized(self, epoch=1797500000):
-        run = self.start(epoch)
+    def finalized(self, epoch=1797500000, *args):
+        run = self.start(epoch, *args)
         bugs = run / "BugList.md"
         bugs.write_text(bugs.read_text().split("\n## BUG-")[0]+''.join(f"""
 ## BUG-{i:02} · 余额不足

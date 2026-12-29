@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import review_memory as memory
+import review_strategy as strategy
 from build_repair_pack import check, fields, load_run, read
 from review_feedback import REASONS, Assessment, evaluate, ratio
 from review_run import ROOT, case_rows
@@ -29,7 +30,7 @@ def evaluation_context(info, result, entries):
           "请核对评估分组")
     check(pair == "-" or (group != "-" and re.fullmatch(r"PAIR-[0-9]{3,6}", pair)),
           "版本配对须有评估分组和 PAIR-编号")
-    check(all(code in entries for code, _ in result.classes), "同类标记引用了未知经验编号")
+    check(all(item.code in entries for item in result.classes), "同类标记引用了未知经验编号")
     return version, group, pair
 
 
@@ -45,6 +46,28 @@ class Round:
     result: Assessment
     usage: list
     blocked: int
+    strategy: str
+    priority_hits: Counter
+
+
+def local_paths():
+    base = ROOT / "validation"
+    return sorted(p.parent for p in base.glob("V*/*/*/TestTask.md")
+                  if not any(d.is_symlink() for d in (base, p.parent, p.parent.parent, p.parent.parent.parent)))
+
+
+def strategy_gaps(label, rounds):
+    token = strategy.parse(label)[2]
+    registered = 0
+    for path in local_paths():
+        task = fields(read(path, "TestTask.md"))
+        mark = task.get("探索策略", "")
+        if token in mark and not mark.startswith("采用 "):
+            registered += 1
+    reviewed = sum(token in r.strategy and not r.strategy.startswith("采用 ") for r in rounds)
+    if reviewed != registered:
+        print(f"试用与对照共登记 {registered} 轮，完整对照 {reviewed} 轮，需核实其余记录")
+    return reviewed != registered
 
 
 def collect(paths, entries, automatic):
@@ -83,8 +106,11 @@ def collect(paths, entries, automatic):
             cases = case_rows(text)
             records = memory.usage_records(key, info, entries, cases, result.findings)
             limit = task.get("测试计时", "").partition(" · ")[0]
+            policy = task.get("探索策略", strategy.DEFAULT)
+            strategy.parse(policy)
             rounds[key] = Round(version, group, pair, info.date, info.game, info.build, limit, result,
-                                records, sum(row[7] == "BLOCKED" for row in cases.values()))
+                                records, sum(row[7] == "BLOCKED" for row in cases.values()),
+                                policy, strategy.priority_hits(result, cases))
         except (OSError, ValueError) as exc:
             if not automatic:
                 raise ValueError(f"第 {index} 个输入未通过校验，{exc}") from exc
@@ -115,7 +141,8 @@ def summarize(items, history):
             totals["覆盖"] += tested
             totals["功能"] += total
             totals["清单"] += 1
-        for code, missed in result.classes:
+        for tag in result.classes:
+            code, missed = tag.code, tag.missed
             totals["已分类"] += 1
             if (item.group, code) in history and history[item.group, code] < item.day:
                 totals["再次出现"] += 1
@@ -148,10 +175,19 @@ def summarize(items, history):
     )
 
 
+def comparable(a, b):
+    return (a.game == b.game and a.build == b.build and a.build not in ("未知", "-") and
+            a.limit == b.limit and re.fullmatch(r"默认不限时|[0-9]+(?:\.[0-9]+)? 分钟（用户指定）", a.limit) and
+            all(a.result.tally[k] == b.result.tally[k] for k in ("有效", "严重")))
+
+
 def comparisons(items, versions, history):
     candidates, matched, excluded = defaultdict(dict), defaultdict(list), Counter()
     for item in items:
         if item.version not in versions:
+            continue
+        if item.strategy != strategy.DEFAULT:
+            excluded["另有策略登记"] += 1
             continue
         if item.pair == "-":
             excluded["未登记配对"] += 1
@@ -164,9 +200,7 @@ def comparisons(items, versions, history):
             excluded["缺少另一版本"] += 1
             continue
         a, b = (pair[v] for v in versions)
-        if (a.game != b.game or a.build != b.build or a.build in ("未知", "-") or
-                a.limit != b.limit or not re.fullmatch(r"默认不限时|[0-9]+(?:\.[0-9]+)? 分钟（用户指定）", a.limit) or
-                any(a.result.tally[k] != b.result.tally[k] for k in ("有效", "严重"))):
+        if not comparable(a, b):
             excluded["条件或问题基数不符"] += 2
             continue
         matched[group].append((a, b))
@@ -191,13 +225,15 @@ def report(items, skipped, versions):
     for i, item in enumerate(items, 1):
         # Unclassified rounds stay separate, even if they use the same Prompt.
         label = item.group if item.group != "-" else f"未分组 #{i}"
-        groups[item.version, label].append(item)
-        for code, missed in item.result.classes:
+        groups[item.version, label, item.strategy].append(item)
+        for tag in item.result.classes:
+            code, missed = tag.code, tag.missed
             if missed and item.group != "-":
                 key = item.group, code
                 history[key] = min(item.day, history.get(key, item.day))
     output = dict(complete=len(items), excluded_runs=skipped, groups=[
-        dict(version=v, group=g, **summarize(batch, history)) for (v, g), batch in sorted(groups.items())])
+        dict(version=v, group=g, strategy=s, **summarize(batch, history))
+        for (v, g, s), batch in sorted(groups.items())])
     if versions:
         output["comparison"] = comparisons(items, versions, history)
     return output
@@ -211,7 +247,7 @@ def display(data):
     if not data["complete"]:
         print("暂无完整对照，无法评估")
     for row in data["groups"]:
-        print(f"\n{row['version']} · {row['group']} · {row['games']} 款 {row['runs']} 轮")
+        print(f"\n{row['version']} · {row['group']} · {row['strategy']} · {row['games']} 款 {row['runs']} 轮")
         for name, value in row["rates"].items():
             print(name, ratio(value["n"], value["d"]))
         print("严重漏报", row["severe_misses"], "· 仅 AI", row["ai_only"], "· 受阻 TC", row["blocked_cases"])
@@ -257,9 +293,7 @@ def main():
         check(not args.compare or (len(set(args.compare)) == 2 and
               all(re.fullmatch(VERSION, v) for v in args.compare)), "请提供两个不同的规范版本号")
         if args.all:
-            base = ROOT / "validation"
-            paths = sorted(p.parent for p in base.glob("V*/*/*/TestTask.md")
-                           if not any(d.is_symlink() for d in (base, p.parent, p.parent.parent, p.parent.parent.parent)))
+            paths = local_paths()
         else:
             paths = list(dict.fromkeys(p.resolve() for p in args.runs))
         items, skipped = collect(paths, memory.catalog(), args.all)

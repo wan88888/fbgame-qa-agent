@@ -78,7 +78,7 @@ def matches(term, text):
     return term in text
 
 
-def ranked(entries, sources, limit):
+def ranked(entries, sources, limit, preferred=None):
     """Use one best matching context per method. Never echo the input text."""
     best = {}
     for label, text, priority, used in sources:
@@ -91,7 +91,7 @@ def ranked(entries, sources, limit):
                 hits.append(code)
             if not hits:
                 continue
-            score = (priority, code in hits, max(len(s) for s in hits), len(hits))
+            score = (priority, code in hits, code == preferred, max(len(s) for s in hits), len(hits))
             if code not in best or score > best[code][0]:
                 best[code] = score, dict(item, matched=hits, context=label)
     ordered = sorted(best, key=lambda k: (tuple(-n for n in best[k][0]), int(k[4:])))

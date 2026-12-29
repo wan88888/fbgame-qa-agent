@@ -141,7 +141,10 @@ def create(args):
     number = start.strftime("%Y%m%d-%H%M%S")
     run = archive / version / slug(game) / f"{number}-{machine}"
     check(run.resolve().is_relative_to(archive.resolve()), "登记目录超出 validation")
+    from review_strategy import snapshot
+    check(not (first and args.arm), "专项回归不能作为排序对照")
     values = {
+        "本轮探索策略": "专项回归" if first else snapshot(args.arm),
         "游戏名": game, "Prompt版本": version, "匿名编号": sample, "运行编号": number,
         "机器标识": machine, "规范文件": "prompts/ReviewPrompt.md", "YYYY-MM-DD": str(start.date()),
         "完整提审 或 专项回归": mode, "完整探索、专项回归或盲测": mode,
@@ -309,6 +312,10 @@ def feature_gaps(run, cases, groups):
             continue
         done = [cases[tc] for tc in sorted(linked & cases.keys()) if cases[tc][7] in ("PASS", "FAIL")]
         unavailable = linked and all(tc in cases and cases[tc][7] == "N/A" for tc in linked)
+        blocked = linked and all(tc in cases and cases[tc][7] in ("BLOCKED", "N/A") for tc in linked)
+        if blocked and not unavailable and code not in groups["可回访"]:
+            groups["受阻"].append(code)
+            continue
         if not unavailable and not any(marker in row[5] for marker in ("仅历史", "仅由历史", "【历史】")):
             priority = 2 if code in groups["一次性"] else int(not done or code in groups["可回访"])
             used = {tag for case in done if case[7] == "FAIL" or has_pass_record(case)
@@ -328,6 +335,51 @@ def feature_gaps(run, cases, groups):
     for code in sorted(links.keys() - features):
         groups["功能清单缺编号"].append(code)
     return signals
+
+
+def next_step(signals, groups, methods):
+    """Choose one actionable gap. Nothing here is permission to operate the player."""
+    available = {code for code, _, _, _ in signals}
+    goals = (
+        ("一次性", "先留初值和触发条件，再核对最终读数与下一步"),
+        ("待复核", "核对异常前提与正常对照，排除干扰后再判定"),
+        ("失败待核对归因或关联", "先看原证据，核实异常与缺陷编号"),
+        ("PASS 待补实际结果或证据", "回查实际结果与证据，缺样本时保留缺口"),
+        ("可回访", "确认条件已满足，复走原停点并核对后续操作"),
+        ("未见可判定用例", "先验证正常路径和可观察结果，再只改变一个条件"),
+        ("核对同行是否已有正常对照", "复用有依据的正常样本，核对唯一变化"),
+        ("检查是否还需边界或冲突对照", "核实是否有未覆盖的边界或跨入口冲突"),
+    )
+    for reason, goal in goals:
+        pending = [c for c in groups[reason] if c.startswith("TC-") or c in available]
+        if not pending:
+            continue
+        method = next((m for m in methods if m["context"] in pending), None)
+        target = method["context"] if method else pending[0]
+        hint = f" · 可对照 {method['id']}" if method else ""
+        return f"{target} · {reason} · {goal}{hint}"
+    return "倒查可见入口、必检分支与证据。受阻项先核实解除条件，勿据此推断完成"
+
+
+def plan(signals, groups, label):
+    import review_memory as memory
+    import review_strategy as strategy
+
+    methods = []
+    try:
+        entries = memory.catalog()
+        default = memory.ranked(entries, signals, 5)
+        methods = default
+        code = strategy.preferred(label, entries)
+        if code:
+            methods = memory.ranked(entries, signals, 5, code)
+            if methods != default:
+                print("同级建议提前", code, "· 实际据此改变顺序且已取证时在证据列注明")
+    except (ValueError, OSError):
+        print("策略或索引不可用，按默认排序或原场景手工查漏")
+    print("建议下一步 ·", next_step(signals, groups, methods))
+    if methods:
+        memory.display(methods)
 
 
 def explore(run):
@@ -357,7 +409,6 @@ def explore(run):
             show(label)
         return
 
-    from review_memory import suggest
     signals = feature_gaps(run, cases, groups)
     print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
     for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
@@ -365,7 +416,7 @@ def explore(run):
                   "核对同行是否已有正常对照",
                   "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
         show(label)
-    suggest(signals)
+    plan(signals, groups, task.get("探索策略", "默认"))
 
 
 def sampling_summary(run):
@@ -503,6 +554,9 @@ def main():
     new.add_argument("--minutes", type=float, help="默认不限时，仅用户指定总时长时填写")
     new.add_argument("--baseline", type=Path, help="仅专项回归，填写已确定的首轮目录")
     new.add_argument("--sample")
+    experiment = new.add_mutually_exclusive_group()
+    experiment.add_argument("--control", dest="arm", action="store_const", const="对照", help="排序试验的独立对照首轮")
+    experiment.add_argument("--trial", dest="arm", action="store_const", const="试用", help="排序试验的独立试用首轮")
     commands.add_parser("summary", help="只读计数").add_argument("run", type=Path)
     commands.add_parser("explore", help="只读本轮探索缺口").add_argument("run", type=Path)
     args = parser.parse_args()

@@ -29,6 +29,17 @@ def ids(cell, seen, label):
 
 
 @dataclass
+class Classification:
+    code: str
+    reason: str
+    bugs: set
+
+    @property
+    def missed(self):
+        return not self.bugs
+
+
+@dataclass
 class Assessment:
     report: str
     findings: list
@@ -76,7 +87,7 @@ def evaluate(run):
             check(verdict == "有效" and len(tags) == evidence.count("【同类") == 1,
                   "每条有效项最多标一个【同类 EXP-编号】")
             need(re.sub(r"【同类 EXP-[0-9]+】", "", evidence).strip().strip("-"), "同类问题复核依据")
-            classes.append((tags[0], missed))
+            classes.append(Classification(tags[0], reason, {b.strip() for b in a.split("、")} if own else set()))
         tally[verdict] += 1
         if own:
             tally["AI" + verdict] += 1
