@@ -615,15 +615,16 @@ def doctor():
         folder = ROOT / "templates"
         check({p.name for p in folder.glob("*.md")} == RECORDS
               and all(read(folder, name).strip() for name in RECORDS)
-              and read(ROOT / "scripts", "repair_pack.html").strip(), "模板缺失")
-        print("七份记录模板及修复包 HTML 可读")
+              and read(ROOT / "scripts", "repair_pack.html").strip()
+              and read(ROOT / "scripts", "test_overview.html").count("<!-- report-data -->") == 1, "模板缺失")
+        print("七份记录模板、修复包 HTML 和测试总览模板可读")
         errors = verify(read(ROOT / "references", "GameTestingChecklist.md"),
                         read(folder, "ReviewChecklist.md"))
         problems.extend(errors)
         if not errors:
             print("团队必检与历史检查已核对")
     except (ValueError, OSError):
-        problems.append("检查七份记录模板、修复包 HTML 及团队清单")
+        problems.append("检查七份记录模板、修复包 HTML、测试总览模板及团队清单")
     try:
         print("通用经验", len(catalog()), "条")
     except (ValueError, OSError):

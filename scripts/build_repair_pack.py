@@ -269,11 +269,9 @@ def check_image(path):
             raise ValueError(f"无法解码 {path.name}") from exc
 
 
-def collect(run, code, source, output, role=""):
-    """Copy only linked images inside this run. Never bundle other files or external URLs."""
-    images = []
+def evidence_links(run, code, source):
+    """Resolve only supported local images, with the same rules for both reports."""
     evidence = run.root / "Evidence"
-    folder = output / "Evidence" / code / role
     seen = set()
     for label, link in LINK.findall(source):
         rel = Path(unquote(link.strip("<>")))
@@ -296,12 +294,20 @@ def collect(run, code, source, output, role=""):
             re.fullmatch(r"[\w. -]+", path.name) and clean(path.name) == path.name,
             f"{code} 请用不含个人信息或特殊符号的文件名 {path.name}",
         )
+        yield path, clean(label) or path.name
+
+
+def collect(run, code, source, output, role=""):
+    """Copy only linked images inside this run. Never bundle other files or external URLs."""
+    images = []
+    folder = output / "Evidence" / code / role
+    for path, caption in evidence_links(run, code, source):
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / path.name
         check(not target.exists(), f"{code} 同一轮截图重名 {path.name}")
         shutil.copyfile(path, target)
         check_image(target)
-        images.append((target, clean(label) or path.name))
+        images.append((target, caption))
     gap = ""
     if not images:
         m = re.search(r"缺图[：:]([^\n]+)", source)
@@ -552,7 +558,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, help="本轮运行目录")
     parser.add_argument("--baseline", type=Path, help="回归首轮目录，默认取任务登记的首轮目录")
-    parser.add_argument("--delivery", action="store_true", help="测试交付时校验打包后自动复盘，独立打包不加")
+    parser.add_argument("--delivery", action="store_true", help="交付时校验打包、自动复盘并生成本地测试总览，独立打包不加")
     args = parser.parse_args()
     try:
         output, totals, gaps = build(args.run, args.baseline)
@@ -570,6 +576,12 @@ def main():
             review(args.run, baseline=args.baseline)
         except (ImportError, ValueError, OSError, sqlite3.Error) as exc:
             parser.exit(1, f"本次修复包已校验并保留，自动复盘未完成。{exc}\n")
+
+        try:
+            from build_test_overview import generate
+            print("测试总览", generate(args.run, args.baseline))
+        except (ImportError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            parser.exit(1, f"修复包和复盘已保留，本次测试总览未生成，请勿交付旧总览。{exc}\n")
 
 
 if __name__ == "__main__":

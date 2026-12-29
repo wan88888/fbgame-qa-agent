@@ -7,7 +7,7 @@ from test_review_memory import ProjectFixture
 
 DAY = 86400
 START = 1797500000
-OLD, NEW = "V3.1.0", "V3.2.0"
+OLD, NEW = "V3.2.0", "V3.3.0"
 COMPARE = ("--compare", OLD, NEW)
 ISSUES = """
 | BUG-01、BUG-02 | Q-01 | 有效 | P1 | - | 是 | private-human 【同类 EXP-027】 |

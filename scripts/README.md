@@ -6,6 +6,8 @@ Codex 在完整提审和专项回归的交付前，从项目根目录执行一�
 python3 scripts/build_repair_pack.py "<本轮运行目录>" --delivery
 ```
 
+交付命令还会在本轮目录生成[可视化测试报告](Overview.md) `TestOverview.html`。
+
 单独生成或重新生成修复包时运行 `python3 scripts/build_repair_pack.py "<本轮运行目录>"`。省略 `--delivery` 保持原打包行为，不读写复盘和经验统计。
 
 需要 Python 3.9 或更高版本。有截图时优先用 Pillow 解码，也支持 ImageMagick 7 的 `magick` 或 macOS 自带的 `sips`。脚本与同目录的 `repair_pack.html` 一起使用，不需要额外服务。
@@ -49,7 +51,7 @@ python3 -B scripts/review_run.py start --start <最初的Unix秒> --game "<游�
 
 ### 开测环境自动自检
 
-V3.2.0 的 `start` 自动生成本轮 `preflight.json`。记录 Python、七份记录、Evidence 写入测试、截图解码工具、排队模块可读性和终端 Node 内置依赖。Node 只做本地内存数据库探测，最多等待一秒。自检计入实际用时，不安装软件、不联网、不修改浏览器或已有登记。缺少解码工具或证据目录不可写时核实受影响步骤，不得省略打包校验。
+V3.3.0 的 `start` 自动生成本轮 `preflight.json`。记录 Python、七份记录、Evidence 写入测试、截图解码工具、排队模块可读性和终端 Node 内置依赖。Node 只做本地内存数据库探测，最多等待一秒。自检计入实际用时，不安装软件、不联网、不修改浏览器或已有登记。缺少解码工具或证据目录不可写时核实受影响步骤，不得省略打包校验。
 
 登记目录不等于开测许可。打开或绑定玩家页前按[串行说明](parallel.md)排队。终端与桌面环境可能不同，仍需实际核实标签身份、焦点和协调能力。协调器不可用时禁止进入游戏或发送输入，按安全降级保留停点和后续条件。
 
@@ -160,7 +162,7 @@ python3 -B scripts/review_evaluation.py --all --compare V2.5.0 V2.6.0 --json
 
 `--all` 只查本机 `validation/V*/*/*/TestTask.md` 对应的运行。阶段性、回归、待对照、部分对照和不兼容材料单列数量。发现同匿名样本与运行号的多个完整副本时均不计入，核实原目录后指定运行复算。指定目录时相同路径只算一次，冲突或校验失败会报错。评估不会修改原始记录或修复包。
 
-## V3.2.0 同账号串行测试
+## V3.3.0 同账号串行测试
 
 [排队、账号保护和退出恢复](parallel.md)统一使用本地 `tab_leases.mjs`。每个会话在持久 Node 环境用 `queueGame` 排队，确认前一款游戏退出后再打开下一款。开测、补测和收尾用 `node scripts/tab_leases.mjs status "<本轮运行目录>"` 核对占用、等待数、保护状态和跨游戏额度。状态查询不授予名额，不接触浏览器。仅将计数和影响记入本轮报告，禁止附数据库或临时凭据。
 

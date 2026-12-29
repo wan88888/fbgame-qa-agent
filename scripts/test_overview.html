@@ -1,0 +1,529 @@
+<!doctype html>
+<!-- fbgame-qa:overview-v1 -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>测试总览</title>
+<style>
+:root{--ink:#152d3b;--muted:#556d7a;--line:#dbe4e9;--sea:#007564;--paper:#f3f6f8}
+*{box-sizing:border-box}html{scroll-padding-top:84px}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:white;padding:7px 12px;cursor:pointer}input{cursor:text}
+button:hover,a:hover,summary:hover{color:var(--sea);border-color:#54b7a8}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #fbbf24}
+a{color:var(--sea);text-decoration:none}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.03em;line-height:1.3}h2{font-size:18px;letter-spacing:-.02em}h3{font-size:15px}
+small,.note{font-size:13px;color:var(--muted)}.row,.wrap,.head,nav,.brand{display:flex;align-items:center;gap:10px;min-width:0}.wrap{flex-wrap:wrap}.head{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}.container,main{max-width:1176px;margin:auto;padding:0 24px}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}header .container{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:66px}
+.brand{font-weight:750;font-size:17px;white-space:nowrap}.brand svg{width:32px}.brand span{color:#8394a0;font-weight:400}nav{gap:24px;overflow:auto;white-space:nowrap}nav a{color:var(--muted);font-weight:550}nav a:first-child{color:var(--sea)}.primary{background:var(--sea);color:white;border:none;white-space:nowrap}.primary:hover{background:#065d53;color:white}
+main{padding-top:24px;padding-bottom:48px}section,.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 2px 3px #173b5104;min-width:0}
+section,.split{margin-bottom:18px}.split{display:grid;grid-template-columns:1fr 1.12fr;gap:18px}
+.hero{padding:0;overflow:hidden}.banner{background:linear-gradient(108deg,#112e41 30%,#114c55);padding:26px 28px;color:white;position:relative;isolation:isolate}
+.banner svg{position:absolute;right:0;top:0;height:100%;width:44%;z-index:-1;opacity:.6}.banner .meta{color:#b6d7de;font-size:13px;letter-spacing:.03em}.banner .wrap{margin:11px 0;gap:16px}.banner p{max-width:82%;color:#e1eff2}.stats{display:grid;grid-template-columns:repeat(4,1fr);padding:20px 0}
+.stat{padding:0 26px;border-left:1px solid var(--line);display:grid;gap:3px}.stat:first-child{border:none}.value{font-weight:690;font-size:27px;line-height:1.4;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.value small{font-size:16px;font-weight:450;margin-left:5px}
+.tag{display:inline-flex;align-items:center;border-radius:6px;padding:3px 9px;font-weight:650;font-size:12px;white-space:nowrap;line-height:1.65}.ok{color:#006454;background:#d9f6ef;--c:#159881}.bad{color:#ad2c3c;background:#ffe4e6;--c:#e05b6a}.warn{color:#895006;background:#fff0ce;--c:#e3a332}.idle{color:#425b72;background:#e5edf5;--c:#809fb9}.na{background:#eef0f2;color:#596374;--c:#c9ced6}.banner .tag{padding:5px 12px;font-size:14px}
+.chart{display:flex;align-items:center;gap:10%;justify-content:center}.ring{position:relative;display:grid;place-items:center;width:142px;aspect-ratio:1;flex-shrink:0}.ring svg{position:absolute;inset:0;transform:rotate(-90deg);width:100%;height:100%}.ring div{text-align:center}.ring strong{font-size:25px;display:block}.legend{min-width:45%;display:grid;gap:2px}.key{display:flex;gap:9px;align-items:center;padding:3px;background:none;border:none;font-size:13px;text-align:left}.key b{margin-left:auto}.key:before,.dot:before{content:"";width:9px;height:9px;display:inline-block;border-radius:50%;background:var(--c);flex:none}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.tiles button{border:1px solid transparent;font-weight:650;font-size:13px}.tiles button:hover{border-color:currentColor}.dot{background:transparent;display:inline-flex;align-items:center;gap:6px;font-size:12px}.foot{margin-top:14px}
+details{border-top:1px solid var(--line);padding:2px 0}summary{cursor:pointer;list-style:none;display:flex;gap:12px;align-items:center;padding:13px 0}summary::-webkit-details-marker{display:none}summary:after{content:"＋";font-size:17px;color:var(--muted);margin-left:auto}details[open]>summary:after{content:"－"}details[open]{padding-bottom:14px}details:target{border-color:var(--sea)}.id{font-weight:630;font-variant-numeric:tabular-nums;white-space:nowrap}.title{flex:1;min-width:0}.desc{display:grid;grid-template-columns:100px 1fr;gap:8px;padding:14px 16px;background:#f6f9fb;border-radius:10px;margin-bottom:10px}.desc b{color:var(--muted);font-weight:500}.alert{color:#904415;background:#fff5e6;padding:9px 12px;border-radius:8px;margin:8px 0}.ref{display:inline-block;background:#eaf6f4;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:600;margin:3px 6px 3px 0}
+.empty{background:var(--paper);color:var(--muted);border-radius:10px;padding:18px}.map{background:radial-gradient(#d5e2e6 1px,transparent 1px) 0 0/14px 14px,#f5f9fa;border-radius:12px;border:1px solid var(--line);padding:20px;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(100px, .66fr) minmax(0,1fr);gap:5%}
+.node{text-align:center;background:#133e49;color:white;border-radius:12px;padding:20px 10px;position:relative}.node small{color:#a8dbd5;display:block}.node strong{font-size:20px}.branch{display:grid;gap:10px;position:relative;text-align:center}.branch button{position:relative;display:grid;text-align:left;gap:3px;padding:10px 14px;white-space:normal;border-left:4px solid var(--c);background:white;color:var(--ink);min-width:0}.branch button:after{position:absolute;top:50%;height:1px;background:#8eabb4;content:"";width:10%;left:100%}.branch:last-child button:after{left:auto;right:100%}.branch b{font-size:15px}.branch button:hover{background:#f2fcfa}
+.routes{margin-top:12px}.route{padding:10px 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}.route strong{flex:1}.route small{display:block}.route button{padding:2px 7px}.route:target{background:#fff5da}
+.strip{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.thumb{width:132px;padding:4px;text-align:left;border-radius:10px}.thumb img,.photo img{display:block;width:100%;height:88px;object-fit:contain;border-radius:6px;background:#eaf0f3}.thumb small{display:block;padding:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:16px}.photo{border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}.photo button{padding:0;width:100%;border:0}.photo img{height:148px}.photo p{margin:6px 0}
+dialog{border:0;border-radius:16px;background:#102633;color:white;padding:14px;max-width:95vw;width:1000px;max-height:94vh}dialog::backdrop{background:#071c2fbd}dialog button{background:#234453;border:1px solid #476477;color:white}dialog button:hover{color:white}dialog .head{margin-bottom:10px}#viewport{height:65vh;overflow:auto;text-align:center}#preview{height:100%;width:100%;object-fit:contain;cursor:zoom-in}#preview.zoom{width:auto;height:auto;min-width:150%;cursor:zoom-out}#caption{margin-top:10px}.controls{margin:10px 0 14px}.controls input{flex:1;min-width:140px;width:100%}.controls select{max-width:100%}footer{padding:10px}.links a{margin-right:14px}[hidden]{display:none!important}
+@media(max-width:850px){.split{grid-template-columns:1fr}.stat{padding:0 14px}header .container{flex-wrap:wrap;gap:8px;padding:10px 16px}nav{order:3;width:100%;gap:18px}html{scroll-padding-top:106px}.chart{gap:7%}}
+@media(max-width:650px){main{padding:14px 12px}section,.panel{padding:15px;border-radius:12px}.banner{padding:18px}.banner p{max-width:100%}.banner svg{display:none}.stats{grid-template-columns:1fr 1fr;row-gap:18px;padding:14px 0}.stat:nth-child(3){border:0}.value{font-size:23px}.ring{width:112px}.ring strong{font-size:21px}.legend{min-width:48%}.tag{font-size:11px;padding:3px 6px}summary,.route{gap:7px;flex-wrap:wrap}.desc{grid-template-columns:1fr;gap:4px}.desc b{margin-top:6px}.map{grid-template-columns:1fr;gap:14px;padding:12px}.branch button:after{display:none}.tiles{gap:5px}.tiles button{padding:6px 1px}.route strong,.title{min-width:110px}.thumb{width:46%}.gallery{grid-template-columns:1fr 1fr;gap:8px}.photo img{height:100px}.photo{padding:6px}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:11px}header,.controls,.map,dialog,.links,.no-print{display:none!important}main{padding:0}section,.panel{padding:12px;box-shadow:none}.split,.hero,details,.route,.photo{break-inside:avoid}.split{grid-template-columns:1fr 1fr}.stat{padding:0 10px}.value{font-size:19px}.gallery{grid-template-columns:repeat(3,1fr)}.routes{display:block!important}.thumb img{height:58px}.thumb{width:90px}.branch{display:none}summary:after{display:none}}
+</style>
+<header><div class="container"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#007564"/><path d="M8 20l6 6L28 10M8 11h8" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>测试总览<span> / QA</span></div>
+<nav><a href="#top">概况</a><a href="#issues">缺陷</a><a href="#coverage">覆盖</a><a id="maplink" href="#paths">探索地图</a><a href="#tests">用例</a><a href="#evidence">证据库</a></nav>
+<button class="primary" id="print">打印报告</button></div></header>
+<main id="top">
+<noscript>请启用本地 JavaScript 查看交互报告。</noscript>
+<section class="hero"><div class="banner">
+<svg viewBox="0 0 420 172" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g fill="none" stroke="#56cdbb" stroke-width="1.5"><path d="M0 161H105Q122 161 134 149L243 40Q255 28 271 28H420" opacity=".5"/><path d="M60 172L129 103Q141 91 156 91H283Q298 91 310 79L390 0" /><path d="M204 172L250 126Q262 114 276 114H420M301 172L420 53" opacity=".55"/></g><g fill="#7ee4ce" stroke="#13545d" stroke-width="5"><circle cx="192" cy="91" r="7"/><circle cx="333" cy="56" r="7"/><circle cx="289" cy="114" r="7"/></g></svg>
+<div class="meta" id="meta"></div><div class="wrap" id="heading"></div><p id="scope"></p>
+</div><div class="stats" id="stats"></div></section>
+<div class="split"><div class="panel" id="chart"></div><div class="panel" id="checks"></div></div>
+<section id="issues"></section>
+<section id="coverage"></section>
+<section id="paths"></section>
+<section id="tests"></section>
+<section id="evidence"></section>
+<footer><div class="links wrap" id="links"></div><p class="note foot">内部 QA 记录 · 附件链接仅在原目录有效。结论沿用本轮报告，提审和上线须经人工确认。</p></footer>
+</main>
+<dialog id="lightbox"><div class="head"><strong id="position"></strong><div class="wrap"><button id="prev">上一张</button><button id="next">下一张</button><button id="zoom">放大</button><button id="close">关闭</button></div></div><div id="viewport"><img id="preview" alt=""></div><p id="caption"></p></dialog>
+<script id="data" type="application/json"><!-- report-data --></script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent),
+  get = (id) => document.getElementById(id);
+const entries = Object.entries(data.cases),
+  reg = !!data.original,
+  images = data.images;
+const states = ["PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A"],
+  labels = ["通过", "失败", "阻塞", "未测", "不适用"];
+const outcomes = ["已验证修复", "仍复现", "本轮未复现", "阻塞"];
+function tone(s) {
+  if (["PASS", "已验证修复"].includes(s)) return "ok";
+  if (["FAIL", "仍复现", "P0", "P1", "未知"].includes(s)) return "bad";
+  if (["BLOCKED", "INCONCLUSIVE", "受阻", "阻塞", "本轮未复现", "P2", "缺证"].includes(s)) return "warn";
+  return s === "N/A" ? "na" : "idle";
+}
+function el(tag, cls = "", txt) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt !== undefined) n.textContent = txt;
+  return n;
+}
+function add(parent, tag, cls = "", txt) {
+  const n = el(tag, cls, txt);
+  parent.append(n);
+  return n;
+}
+function button(parent, txt, click, cls = "") {
+  const n = add(parent, "button", cls, txt);
+  n.onclick = click;
+  return n;
+}
+function pill(parent, s, txt = s) {
+  return add(parent, "span", "tag " + tone(s), txt);
+}
+function head(parent, title, detail = "") {
+  const h = add(parent, "div", "head");
+  add(h, "h2", "", title);
+  add(h, "small", "", detail);
+  return h;
+}
+function ref(parent, id, txt = id) {
+  const a = add(parent, "a", "ref", txt);
+  a.href = "#" + id;
+  a.onclick = () => {
+    reveal(id);
+    if (location.hash === "#" + id) get(id)?.scrollIntoView();
+  };
+  return a;
+}
+function description(parent, fields) {
+  const box = add(parent, "div", "desc");
+  for (const [k, v] of Object.entries(fields))
+    if (v) {
+      add(box, "b", "", k);
+      add(box, "span", "", v);
+    }
+}
+function caseRefs(parent, codes) {
+  for (const tc of codes)
+    if (data.cases[tc]) ref(parent, tc);
+    else add(parent, "small", "", tc + " 缺少关联记录 ");
+}
+function record(parent, id, title, status, label) {
+  const box = add(parent, "details");
+  box.id = id;
+  const row = add(box, "summary");
+  pill(row, status);
+  add(row, "b", "id", id);
+  add(row, "span", "title", title);
+  if (label) pill(row, label);
+  return box;
+}
+function count(list, s) {
+  return list.filter((v) => v === s).length;
+}
+const totals = entries.map(([, c]) => c.status),
+  done = count(totals, "PASS") + count(totals, "FAIL"),
+  eligible = entries.length - count(totals, "N/A");
+const bugs = data.issues.filter((i) => i.status === "新增"),
+  prior = data.issues.filter((i) => i.status !== "新增");
+const gaps = entries.filter(
+  ([, c]) =>
+    ["BLOCKED", "NOT TESTED"].includes(c.status) || (["PASS", "FAIL"].includes(c.status) && !c.supported),
+);
+const originalCount = images.filter((i) => i.original).length;
+document.title = data.game + " · " + data.build + " · 测试总览";
+get("meta").textContent = [data.mode, data.date, data.version, "运行 " + data.number].join("　/　");
+add(get("heading"), "h1", "", data.game + " · Build " + data.build);
+pill(
+  get("heading"),
+  data.result,
+  { FAIL: "暂不建议提审", PASS: "提交人工复核", INCONCLUSIVE: "结论待定" }[data.result] + " · " + data.result,
+);
+get("scope").textContent =
+  "报告进度 · " +
+  data.scope +
+  (reg ? "　 首轮 " + data.original.number + " · Build " + data.original.build : "");
+function metric(title, value, desc, suffix = "") {
+  const s = add(get("stats"), "div", "stat");
+  add(s, "small", "", title);
+  const v = add(s, "div", "value", value);
+  if (suffix) add(v, "small", "", suffix);
+  add(s, "small", "", desc);
+}
+metric(
+  "已执行用例",
+  done,
+  "失败 " +
+    count(totals, "FAIL") +
+    " · 阻塞 " +
+    count(totals, "BLOCKED") +
+    " · 未测 " +
+    count(totals, "NOT TESTED"),
+  "/ " + eligible,
+);
+metric(
+  "本轮新增缺陷",
+  bugs.length,
+  ["P0", "P1", "P2", "P3"].map((k) => k + " " + bugs.filter((i) => i.level === k).length).join("　"),
+);
+metric(
+  "本轮关联截图",
+  images.length - originalCount,
+  reg ? "另有首轮对照 " + originalCount + " 张" : "同一文件仅计一次",
+);
+metric("测试总用时", data.duration || "未登记", data.phase + " · " + data.mode);
+head(get("chart"), "用例执行", "共 " + entries.length + " 项 · 不适用单列");
+const chart = add(get("chart"), "div", "chart"),
+  ring = add(chart, "div", "ring");
+const ns = "http://www.w3.org/2000/svg",
+  svg = document.createElementNS(ns, "svg");
+svg.setAttribute("viewBox", "0 0 120 120");
+svg.setAttribute("aria-hidden", "true");
+ring.append(svg);
+const center = add(ring, "div");
+add(center, "strong", "", eligible ? ((100 * done) / eligible).toFixed(1) + "%" : "—");
+add(center, "small", "", "执行率");
+const legend = add(chart, "div", "legend");
+let offset = 0;
+states.forEach((s, i) => {
+  const n = count(totals, s),
+    length = eligible && s !== "N/A" ? (n / eligible) * 100 : 0;
+  const key = button(legend, labels[i] + " ", () => filterCases(s), "key " + tone(s));
+  add(key, "b", "", n);
+  if (!length) return;
+  const circle = document.createElementNS(ns, "circle");
+  svg.append(circle);
+  for (const [k, v] of Object.entries({
+    cx: 60,
+    cy: 60,
+    r: 51,
+    pathLength: 100,
+    fill: "none",
+    stroke: getComputedStyle(key).getPropertyValue("--c"),
+    "stroke-width": 13,
+    "stroke-dasharray": length + " 100",
+    "stroke-dashoffset": -offset,
+  }))
+    circle.setAttribute(k, v);
+  offset += length;
+});
+function tiles(title, items, types) {
+  head(get("checks"), title, "点击编号查看依据");
+  const grid = add(get("checks"), "div", "tiles");
+  for (const item of items) {
+    const a = button(grid, item.code, () => go(item.code), tone(item.status));
+    a.title = item.status + " · " + (item.name || item.title);
+    a.setAttribute("aria-label", item.code + " " + a.title);
+  }
+  if (!items.length) add(get("checks"), "p", "empty", "首轮无待回归缺陷");
+  const notes = add(get("checks"), "div", "wrap foot");
+  types.forEach((s, i) =>
+    add(
+      notes,
+      "span",
+      "dot " + tone(s),
+      (reg ? s : labels[i]) + " " + items.filter((x) => x.status === s).length,
+    ),
+  );
+}
+if (reg) tiles("原缺陷回归", prior, outcomes);
+else tiles("团队必检", data.team, states);
+function thumbs(parent, ids, code) {
+  if (!ids.length) return;
+  const strip = add(parent, "div", "strip");
+  for (const id of ids) {
+    const image = images[id],
+      label = image.uses.find((u) => u.code === code).caption;
+    const b = button(strip, "", () => openImage(id), "thumb");
+    b.title = label;
+    const img = add(b, "img");
+    img.loading = "lazy";
+    img.alt = label;
+    img.src = image.src;
+    add(b, "small", "", (image.original ? "首轮" : "本轮") + " · " + label);
+  }
+}
+const issueBox = get("issues");
+head(issueBox, reg ? "原缺陷与本轮新增" : "缺陷与风险", reg ? "原编号和新增分列" : "按严重程度排列");
+if (data.reason) add(issueBox, "p", "note", data.reason);
+for (const group of reg ? [prior, bugs] : [bugs]) {
+  if (reg) add(issueBox, "h3", "foot", group === prior ? "原缺陷回归" : "本轮新增");
+  if (!group.length)
+    add(
+      issueBox,
+      "p",
+      "empty",
+      group === prior ? "首轮无待回归缺陷" : "本轮零新增。请同时核对覆盖范围和未完成项。",
+    );
+  for (const item of group) {
+    const box = record(issueBox, item.code, item.title, item.level, reg ? item.status : "");
+    description(box, item.details);
+    caseRefs(box, item.cases);
+    for (const gap of item.missing) add(box, "p", "alert", gap);
+    thumbs(box, [...item.prior, ...item.pics], item.code);
+  }
+}
+const cover = get("coverage");
+head(cover, "覆盖与待补验项", "按本轮记录统计，不推算全游戏覆盖率");
+if (gaps.length) {
+  const pending = add(cover, "div", "foot");
+  add(pending, "h3", "", "用例待补验");
+  for (const [tc, c] of gaps)
+    ref(pending, tc, tc + " · " + (["PASS", "FAIL"].includes(c.status) ? "依据待核" : c.status));
+} else add(cover, "p", "note", "未发现受阻、未测或结果依据字段缺失的用例。");
+if (!reg) {
+  const g = data.graph;
+  add(
+    cover,
+    "p",
+    "note foot",
+    "现场功能关联有依据用例 " + g.linked_features + " / " + g.features + " · 仅计已登记功能",
+  );
+  const missing = Array.from({ length: 13 }, (_, i) => "H" + String(i + 1).padStart(2, "0")).filter(
+    (id) => !entries.some(([, c]) => new RegExp("(?:^|[^A-Za-z0-9])" + id + "(?![A-Za-z0-9])").test(c.refs)),
+  );
+  if (missing.length) add(cover, "p", "note", "未引用的历史检查项（需核实适用性） · " + missing.join("、"));
+  add(cover, "h3", "foot", "团队必检明细");
+  for (const t of data.team) {
+    const box = record(cover, t.code, t.name, t.status);
+    description(box, { 结果与依据: t.result || "未登记", 补验条件: t.next });
+    caseRefs(box, t.cases);
+    thumbs(box, t.pics, t.code);
+  }
+} else {
+  for (const item of prior.filter((i) => i.status !== "已验证修复"))
+    ref(cover, item.code, item.code + " · " + item.status);
+  add(cover, "p", "note foot", "专项只验收原触发、正常和相邻路径。点击原编号核对结论及补验条件。");
+}
+function drawMap(g) {
+  const area = get("paths");
+  head(area, "游戏探索地图", "最近记录 · " + (g.page || "位置未核实") + "　/　实见页面 " + g.pages.length);
+  const edges = [],
+    pending = [];
+  for (const r of g.routes) {
+    for (const o of r.outcomes) edges.push({ ...r, ...o });
+    if (!r.outcomes.some((o) => o.event === r.event)) pending.push(r);
+  }
+  edges.sort((a, b) => Number(a.event.slice(2)) - Number(b.event.slice(2)));
+  if (g.pages.length) {
+    const picker = add(area, "div", "wrap controls");
+    add(picker, "span", "note", "选择中心页面");
+    const select = add(picker, "select");
+    select.setAttribute("aria-label", "中心页面");
+    for (const page of g.pages) add(select, "option", "", page);
+    const graph = add(area, "div", "map");
+    function focus(page) {
+      select.value = page;
+      graph.replaceChildren();
+      for (const incoming of [true, false]) {
+        const col = add(graph, "div", "branch");
+        add(col, "small", "", incoming ? "从这些页面进入 →" : "→ 从这里前往");
+        for (const edge of edges.filter((e) => (incoming ? e.end : e.start) === page)) {
+          const target = incoming ? edge.start : edge.end;
+          const b = button(col, "", () => go(edge.event), tone(edge.status));
+          add(b, "b", "", target);
+          add(b, "small", "", edge.action + " · " + edge.status + " · " + edge.event);
+        }
+        if (col.children.length === 1) add(col, "small", "", "暂无实见跳转");
+        if (incoming) {
+          const node = add(graph, "div", "node");
+          add(node, "small", "", g.page === page ? "最近确认页面" : "所选页面");
+          add(node, "strong", "", page);
+        }
+      }
+    }
+    select.onchange = () => focus(select.value);
+    focus(g.page || g.pages[0]);
+  } else add(area, "p", "empty", "无已确认页面。待测条件不会生成实见跳转。");
+  const list = add(area, "div", "routes");
+  for (const group of [edges, pending]) {
+    if (!group.length) continue;
+    add(list, "h3", "foot", (group === edges ? "实见跳转 · " : "待测、受阻或未知 · ") + group.length);
+    for (const edge of group) {
+      const row = add(list, "div", "route");
+      row.id = edge.event;
+      pill(row, edge.status);
+      add(row, "span", "id", edge.event);
+      const title = add(
+        row,
+        "strong",
+        "",
+        edge.start + " · " + edge.action + (edge.end ? " → " + edge.end : ""),
+      );
+      add(
+        title,
+        "small",
+        "",
+        [edge.feature, data.features[edge.feature], edge.condition].filter((v) => v && v !== "-").join(" · "),
+      );
+      for (const change of g.changes.filter((v) => v.event === edge.event && v.expected !== null)) {
+        add(
+          title,
+          "small",
+          "",
+          change.resource + " · 预期变化 " + change.expected + " / 实际 " + (change.actual ?? "未知"),
+        );
+      }
+      if (edge.tc !== "-") caseRefs(row, [edge.tc]);
+    }
+  }
+  for (const [name, ids] of Object.entries(g.gaps)) {
+    const line = add(area, "p", "note foot");
+    add(line, "b", "", name + "　");
+    for (const id of ids)
+      if (get(id)) ref(line, id);
+      else add(line, "span", "", id + " " + (data.features[id] || "") + " ");
+  }
+}
+if (reg) {
+  get("paths").hidden = true;
+  get("maplink").hidden = true;
+} else drawMap(data.graph);
+function tools(parent, text) {
+  const controls = add(parent, "div", "controls wrap"),
+    input = add(controls, "input");
+  input.placeholder = text;
+  input.type = "search";
+  input.setAttribute("aria-label", text);
+  return { controls, input };
+}
+const testBox = get("tests");
+head(testBox, "测试用例", "点击展开预期、实际与证据");
+const search = tools(testBox, "查找 TC、功能、检查项、缺陷或关键词");
+const statusFilter = add(search.controls, "select");
+statusFilter.setAttribute("aria-label", "用例状态");
+for (const s of ["全部状态", ...states]) add(statusFilter, "option", "", s);
+const testCount = add(search.controls, "small");
+testCount.setAttribute("aria-live", "polite");
+const testRows = [];
+for (const [tc, c] of entries) {
+  const box = record(testBox, tc, c.action + " · " + c.scene, c.status);
+  description(box, { 来源: c.kind, 关联: c.refs, 预期: c.expected, 实际: c.actual, 证据或补验: c.proof });
+  if (!c.supported && ["PASS", "FAIL"].includes(c.status))
+    add(box, "p", "alert", "结果或依据待核实，请回查原用例。");
+  for (const code of c.bugs)
+    if (get(code)) ref(box, code);
+    else add(box, "small", "", code + " 关联待核 ");
+  thumbs(box, c.pics, tc);
+  testRows.push({ box, status: c.status, text: box.textContent.toLowerCase() });
+}
+function applyFilter() {
+  const q = search.input.value.trim().toLowerCase();
+  for (const r of testRows)
+    r.box.hidden = !(r.text.includes(q) && (!statusFilter.selectedIndex || r.status === statusFilter.value));
+  testCount.textContent = "显示 " + testRows.filter((r) => !r.box.hidden).length + " / " + testRows.length;
+}
+function filterCases(s) {
+  search.input.value = "";
+  statusFilter.value = s;
+  applyFilter();
+  get("tests").scrollIntoView();
+}
+statusFilter.onchange = search.input.oninput = applyFilter;
+applyFilter();
+function reveal(id) {
+  const node = get(id);
+  if (!node) return;
+  if (node.hidden && node.tagName === "DETAILS") {
+    search.input.value = "";
+    statusFilter.selectedIndex = 0;
+    applyFilter();
+  }
+  if (node.tagName === "DETAILS") node.open = true;
+}
+function go(id) {
+  reveal(id);
+  location.hash = id;
+  get(id).scrollIntoView();
+}
+const photos = get("evidence");
+head(photos, "证据库", "共 " + images.length + " 张 · 点击放大，方向键切换");
+const find = tools(photos, "按编号、构建或画面说明查找截图");
+const grid = add(photos, "div", "gallery"),
+  none = add(photos, "p", "empty", "暂无匹配截图，请核对用例文字依据与缺图说明。");
+const cards = images.map((img, id) => {
+  const card = add(grid, "div", "photo"),
+    b = button(card, "", () => openImage(id));
+  const picture = add(b, "img");
+  picture.alt = img.uses[0].caption;
+  picture.loading = "lazy";
+  picture.src = img.src;
+  add(card, "p", "note", (img.original ? "首轮" : "本轮") + " · Build " + img.build);
+  add(card, "p", "", Array.from(new Set(img.uses.map((u) => u.caption))).join(" / "));
+  for (const u of img.uses) ref(card, u.code);
+  return card;
+});
+function filterImages() {
+  const q = find.input.value.trim().toLowerCase();
+  for (const card of cards) card.hidden = !card.textContent.toLowerCase().includes(q);
+  none.hidden = cards.some((card) => !card.hidden);
+}
+find.input.oninput = filterImages;
+filterImages();
+const modal = get("lightbox"),
+  preview = get("preview");
+let active = 0;
+function openImage(id) {
+  active = (id + images.length) % images.length;
+  const img = images[active];
+  preview.className = "";
+  get("zoom").textContent = "放大";
+  preview.src = img.src;
+  get("position").textContent =
+    active + 1 + " / " + images.length + " · " + (img.original ? "首轮" : "本轮") + " · " + img.build;
+  get("caption").textContent = preview.alt = img.uses.map((u) => u.code + " " + u.caption).join("　");
+  if (!modal.open) modal.showModal();
+}
+get("prev").onclick = () => openImage(active - 1);
+get("next").onclick = () => openImage(active + 1);
+get("close").onclick = () => modal.close();
+get("zoom").onclick = preview.onclick = () => {
+  get("zoom").textContent = preview.classList.toggle("zoom") ? "适应窗口" : "放大";
+};
+modal.onkeydown = (e) => {
+  if (e.key === "ArrowLeft") openImage(active - 1);
+  if (e.key === "ArrowRight") openImage(active + 1);
+};
+const names = {
+  BugList: "缺陷清单",
+  FeatureList: "功能表",
+  TestTask: "任务登记",
+  TestCases: "用例表",
+  ReviewChecklist: "检查表",
+  TestReport: "原始报告",
+  PromptValidation: "复盘",
+};
+for (const [title, path] of Object.entries(data.links)) {
+  const a = add(get("links"), "a", "", names[title] || title);
+  a.href = path;
+}
+window.onhashchange = () => reveal(location.hash.slice(1));
+reveal(location.hash.slice(1));
+let saved;
+window.onbeforeprint = () => {
+  if (saved) return;
+  saved = Array.from(document.querySelectorAll("details,.photo"), (node) => [node, node.hidden, node.open]);
+  for (const [node] of saved) {
+    node.hidden = false;
+    node.open = true;
+  }
+  none.hidden = !!images.length;
+};
+window.onafterprint = () => {
+  for (const [node, hidden, open] of saved || []) {
+    node.hidden = hidden;
+    node.open = open;
+  }
+  saved = null;
+  filterImages();
+};
+get("print").onclick = () => window.print();
+</script>
+</html>
