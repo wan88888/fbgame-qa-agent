@@ -70,7 +70,9 @@ def preflight(run, stop):
     except OSError:
         evidence = "不可写"
     try:
-        modules = read(ROOT / "scripts", "tab_leases.mjs").strip()
+        source = read(ROOT / "scripts", "tab_leases.mjs")
+        modules = all(api in source for api in ("export function queueGame(", "export function status(",
+                                                "export function reviewHold(", "export function confirmExit("))
     except (OSError, ValueError):
         modules = False
     try:
@@ -169,8 +171,8 @@ def create(args):
     print(run.relative_to(ROOT), mode, sample, timing, sep="\n")
     checks = preflight(run, stop)
     print_preflight(checks)
-    print("由 Codex 核实绑定、独占和前台，直接使用获准的桌面工具。本地协调仅排队。"
-          "排队不可用时安全降级，禁止并发输入")
+    print("仅完成本地登记，未取得开测资格。打开或绑定游戏前按 scripts/parallel.md 调用 queueGame，"
+          "确认排到且前一游戏已退出。账号保护跨游戏累计，协调不可用时安全降级，禁止开页与输入")
     try:
         (run / "preflight.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2) + "\n",
                                             encoding="utf-8")

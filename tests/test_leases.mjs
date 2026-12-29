@@ -1,262 +1,213 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { register } from '../scripts/tab_leases.mjs'
+import { execFileSync } from 'node:child_process'
+import { project, start, tab } from './lease_fixture.mjs'
 
-const title = 'Lease Fixture'
-const url = 'https://example.invalid/play?temporary=private'
-const source = 'tab-demo-A'
-
-function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(),'test-qa-leases-'))
-  let now = 1000000
-  const handles = []
-  t.after(()=>{
-    for (const handle of handles) handle.close()
-    rmSync(dir,{recursive:true,force:true})
-  })
-  function bind(id, stop = 2000000) {
-    const lease = register({id,run:'test-'+id,title,url,dir,clock:()=>now,stop})
-    handles.push(lease)
-    return lease
-  }
-  return {bind,dir,now:()=>now,advance:ms=>{now+=ms}}
+const purchase={authorized:true,testOnly:true,consumable:true,repeatable:true,adNeutral:true}
+const quote={cancellable:true}
+const exit={gameExited:true}
+const hour=3600_000
+function attempt(lease, kind, proof) {
+  lease.enter(true)
+  try {return lease.check(kind,proof)}
+  finally {lease.leave()}
+}
+function act(lease,kind,result,proof) {
+  return lease.finish(attempt(lease,kind,proof),result)
 }
 
-test('explicit close: only live recipients can take over the same unmodified tab',t=>{
-  const {bind,now,advance,dir} = fixture(t)
-  const a = bind(source), b = bind('B'), c = bind('C')
-  const opened = now()-300
-  const from = [source,title,url,opened]
-  a.enter(true,10)
-  assert.ok(b.enter(true).busy)
-  a.close()
-  const d = bind('joined-later')
-  const first = b.enter(true)
-  assert.ok(first.peer(...from))
-  assert.equal(first.count,3)
-  assert.equal(first.peer(...from.slice(0,3)),false)
-  assert.equal(first.peer(source,title,url,now()+1),false)
-  assert.equal(first.peer(source,title,url+'/new',opened),false)
-  assert.equal(first.peer(source,'Another',url,opened),false)
-  assert.equal(first.peer('unknown',title,url,opened),false)
-  assert.ok(c.enter(true).busy)
-  b.leave()
-  assert.equal(first.peer(...from),false)
-  assert.equal(d.enter(true).position,2)
-  assert.ok(c.enter(true).peer(...from))
-  c.leave()
-  assert.equal(d.enter(true).peer(...from),false)
-  d.leave()
-  advance(60000)
-  assert.equal(c.enter(true).peer(...from),false)
-  for (const file of readdirSync(dir)) {
-    const bytes=readFileSync(join(dir,file))
-    for (const secret of [source,title,url,'temporary=private','test-B']) {
-      assert.equal(bytes.includes(secret),false)
-    }
+test('passive ads, aborts and failed attempts all count across games in a rolling window',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api)
+  act(a,'ad','no-fill')
+  a.observeAd('ok')
+  act(a,'ad','cancelled')
+  a.close(exit)
+  t.mock.timers.tick(10000)
+  const b=start(api,1)
+  for(let i=0;i<3;i++) act(b,'ad','ok')
+  assert.throws(()=>attempt(b,'ad'),/budget/)
+  const state=api.status(api.runs[1])
+  assert.deepEqual(state.limits.ad,{used:6,limit:6,hours:1,round:3})
+  assert.equal(state.streak,0)
+  act(b,'quote','ok',quote)
+  b.close(exit)
+  t.mock.timers.tick(hour-10001)
+  const c=start(api,2)
+  assert.throws(()=>attempt(c,'ad'),/budget/)
+  t.mock.timers.tick(1)
+  assert.equal(act(c,'ad','ok').limits.ad.used,4)
+})
+
+test('opening a payment panel is separately protected; reading a price costs no orders',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  assert.throws(()=>attempt(a,'quote'),/unsafe/)
+  for(let i=0;i<6;i++) act(a,'quote','cancelled',quote)
+  a.close(exit)
+  const b=start(api,1)
+  assert.throws(()=>attempt(b,'quote',quote),/budget/)
+  assert.equal(api.status().limits.purchase.used,0)
+  assert.equal(api.status().streak,0)
+  attempt(b,'play')
+})
+
+test('purchase requires all conditions, one per round and one per rolling day across games',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api)
+  for(const key of Object.keys(purchase)) {
+    assert.throws(()=>attempt(a,'purchase',{...purchase,[key]:false}),/unsafe/)
   }
+  assert.equal(api.status().limits.purchase.used,0)
+  act(a,'purchase','expected-failure',purchase)
+  a.close(exit)
+  const b=start(api,1)
+  assert.throws(()=>attempt(b,'purchase',purchase),/budget/)
+  b.close(exit)
+  t.mock.timers.tick(24*hour)
+  const resumed=start(api)
+  assert.throws(()=>attempt(resumed,'purchase',purchase),/round/)
+  resumed.close(exit)
+  act(start(api,1),'purchase','ok',purchase)
 })
 
-test('expiry handoff starts at the expired lease deadline, not at a future cleanup',t=>{
-  const {bind,now,advance} = fixture(t)
-  const opened=now()
-  const a=bind(source,now()+5000), b=bind('B')
-  advance(5500)
-  assert.ok(b.enter(true).peer(source,title,url,opened))
-  b.leave()
-  assert.throws(()=>a.enter(true),/deadline/)
-  a.close()
-  advance(59500)
-  assert.equal(b.enter(true).peer(source,title,url,opened),false)
+test('consecutive anomalies across games pause every commercial action, ordinary play remains possible',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  assert.equal(act(a,'ad','no-fill').reason,null)
+  act(a,'ad','cancelled')
+  a.close(exit)
+  const b=start(api,1)
+  const {reason,review}=act(b,'quote','failed',quote)
+  assert.equal(reason,'consecutive')
+  for (const kind of ['ad','quote','purchase'])
+    assert.throws(()=>attempt(b,kind,kind==='purchase'?purchase:quote),/paused/)
+  attempt(b,'play')
+  assert.throws(()=>api.reviewHold({review,verified:true}),/exit/)
+  b.close(exit)
+  assert.throws(()=>api.reviewHold({review}),/verification/)
+  assert.throws(()=>api.reviewHold({review:'stale',verified:true}),/stale/)
+  api.reviewHold({review,verified:true})
+  assert.equal(api.status().reason,null)
+  assert.equal(api.status().limits.ad.used,2)
+  assert.equal(api.status().streak,0)
+  assert.throws(()=>api.reviewHold({review,verified:true}),/stale/)
 })
 
-test('a timeout and a later rebind cannot transfer the previous recipient permission',t=>{
-  const {bind,now,advance} = fixture(t)
-  const a = bind(source)
-  const opened=now()
-  advance(10000)
-  const b = bind('B')
-  advance(110001)
-  const result=b.enter(true)
-  assert.ok(result.peer(source,title,url,opened))
-  assert.throws(()=>a.enter(true),/expired binding/)
+test('no automatic retry after a missing result, stale receipts cannot settle the next attempt',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  const id=attempt(a,'ad')
+  assert.throws(()=>a.enter(true),/pending/)
+  assert.throws(()=>a.observeAd('ok'),/finish/)
+  assert.throws(()=>a.finish(id,'unverified'),/invalid/)
+  assert.throws(()=>a.finish(id+1,'ok'),/unknown/)
+  a.finish(id,'ok')
+  const id2=attempt(a,'purchase',purchase)
+  assert.throws(()=>a.finish(id,'ok'),/completed/)
+  assert.throws(()=>a.finish(id2,'no-fill'),/invalid/)
+  const {reason,review}=a.finish(id2,'unknown')
+  assert.equal(reason,'unknown')
+  a.close(exit)
+  api.reviewHold({review,verified:true})
+  assert.throws(()=>attempt(start(api,2),'purchase',purchase),/budget/)
+})
+
+test('worker loss with unconfirmed order preserves debit through reconnect and review',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api)
+  const id=attempt(a,'purchase',purchase)
+  t.mock.timers.tick(121000)
+  assert.equal(api.status().pending,'purchase')
+  const b=start(api,0,{resume:true})
+  assert.throws(()=>a.finish(id,'ok'),/expired/)
+  a.close(exit)
+  assert.equal(api.status().reason,'unknown')
+  assert.throws(()=>attempt(b,'ad'),/paused/)
+  b.close(exit)
+  t.mock.timers.tick(25*hour)
+  assert.equal(api.status().reason,'unknown')
+  api.reviewHold({review:api.status().review,verified:true})
+  assert.throws(()=>attempt(start(api),'purchase',purchase),/round/)
+})
+
+test('restriction stops all input immediately and cannot be downgraded by interruption',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  const b=api.queueGame({run:api.runs[1]})
+  a.enter(true)
+  a.alert('reported')
+  a.alert('restricted')
+  assert.throws(()=>a.check(),/restricted/)
+  a.alert('unknown')
+  a.close(exit)
+  assert.equal(api.status().reason,'restricted')
+  assert.throws(()=>b.poll(),/restricted/)
   b.close()
-  const next=bind('B')
-  assert.equal(next.enter(true).peer(source,title,url,opened),false)
+  api.reviewHold({review:api.status().review,verified:true})
+  const c=start(api,2)
+  assert.equal(act(c,'ad','restricted').reason,'restricted')
+  assert.throws(()=>c.enter(true),/restricted/)
 })
 
-test('live games also require matching identity, while old callers keep legacy exclusion', t=>{
-  const {bind,dir,now}=fixture(t)
-  const a=bind(source)
-  const b=bind('B')
-  const current=b.enter(true)
-  assert.ok(current.peer(source,title,url,now()-1))
-  assert.ok(!current.peer(source))
-  assert.ok(!current.peer(source,title,'https://example.invalid/unrelated',now()-1))
-  assert.ok(!current.peer(source,'Other Game',url,now()-1))
-  assert.throws(()=>register({id:'partial',run:'partial',dir,stop:now()+60,clock:now,title}),/incomplete/)
-  b.leave()
-  const oldA=register({id:'old-A',run:'old-A',dir,stop:now()+1000,clock:now})
-  const oldB=register({id:'old-B',run:'old-B',dir,stop:now()+1000,clock:now})
-  try {
-    const legacy=oldA.enter(true)
-    assert.ok(!legacy.peer('old-B'))
-    assert.ok(!legacy.peer(source))
-    oldB.close()
-    assert.ok(!legacy.peer('old-B'))
-  } finally {
-    oldA.close()
-    oldB.close()
-    a.close()
-  }
+test('stale exit reconciliation after interrupted ad pauses new commercial actions',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  attempt(start(api),'ad')
+  t.mock.timers.tick(121000)
+  api.confirmExit({exitTicket:api.status().exitTicket,...exit})
+  const b=start(api,1)
+  assert.equal(api.status().reason,'unknown')
+  assert.throws(()=>attempt(b,'quote',quote),/paused/)
 })
 
-test('touch keeps registration but neither claims nor extends a foreground turn',t=>{
-  const {bind,advance} = fixture(t)
-  const a=bind('A'), b=bind('B')
-  for (const seconds of [0,-1,1.5,61]) assert.throws(()=>a.enter(true,seconds),/invalid/)
-  assert.throws(()=>a.enter(false),/invalid/)
-  a.touch()
+test('account history persists across processes without page, path or identity data',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  act(a,'ad','ok')
+  a.close(exit)
+  const result=execFileSync(process.execPath,[join(api.dir,'scripts','tab_leases.mjs'),'status',api.runs[0]])
+  assert.equal(JSON.parse(result).limits.ad.round,1)
+  const registry=join(api.dir,'validation','.tab-sessions')
+  for(const bytes of [result,...readdirSync(registry).map(f=>readFileSync(join(registry,f)))])
+    for(const secret of [tab.id,tab.url,tab.title,'temporary=private',api.runs[0]])
+      assert.equal(bytes.includes(secret),false)
+})
+
+test('a rejected sensitive operation cannot be retried as play on the same turn',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  a.enter(true)
+  assert.throws(()=>a.check('purchase'),/unsafe/)
   assert.throws(()=>a.check(),/expired/)
-  const old=a.enter(true)
-  a.check()
-  assert.equal(b.enter(true).position,1)
-  advance(14000)
-  a.touch()
-  b.touch()
-  advance(1001)
-  assert.throws(()=>a.check(),/expired/)
-  assert.equal(b.enter(true).busy,false)
-  b.leave()
-  assert.equal(a.enter(true).busy,false)
-  assert.equal(old.peer('B',title,url,1000000),false)
   a.leave()
+  a.enter(true)
+  assert.throws(()=>a.bind({...tab,id:'another'}),/different/)
   assert.throws(()=>a.check(),/expired/)
+  assert.throws(()=>a.enter(true),/bind player/)
+  a.bind(tab)
+  attempt(a,'play')
+  a.close(exit)
 })
 
-test('waiters keep FIFO order across observations, no renewal ahead of peers',t=>{
-  const {bind}=fixture(t)
-  const a=bind('A'), b=bind('B'), c=bind('C')
-  assert.equal(a.enter(true).busy,false)
-  assert.equal(b.enter(true).position,1)
-  assert.equal(c.enter(true).position,2)
-  b.touch()
-  assert.equal(a.enter(true).position,3)
-  assert.throws(()=>a.check(),/expired/)
-  assert.equal(c.enter(true).position,2)
-  assert.equal(b.enter(true).busy,false)
-  b.leave()
-  assert.equal(a.enter(true).position,2)
-  assert.equal(c.enter(true).busy,false)
-})
-
-test('cancelled, closed and abandoned waiters never keep the front of the queue',t=>{
-  const {bind,advance}=fixture(t)
-  const a=bind('A'), b=bind('B'), c=bind('C')
-  a.enter(true,10)
-  assert.equal(b.enter(true).position,1)
-  assert.equal(c.enter(true).position,2)
-  b.leave()
-  assert.equal(c.enter(true).position,1)
-  c.close({handoff:false})
-  assert.equal(b.enter(true).position,1)
-  a.leave()
-  advance(41000)
-  assert.equal(a.enter(true,5).busy,false)
-  advance(5001)
-  assert.throws(()=>a.check(true),/expired/)
-  assert.equal(b.enter(true).busy,false)
-})
-
-test('existing V2.1.0 registries keep live exclusions and cannot grant unsigned handoffs',t=>{
-  const {bind,dir,now}=fixture(t)
-  const db=new DatabaseSync(join(dir,'leases.sqlite'))
-  db.exec(`CREATE TABLE tabs(tab TEXT PRIMARY KEY, job TEXT UNIQUE, owner TEXT UNIQUE,
-    expires INTEGER, busy INTEGER DEFAULT 0, exclusive INTEGER DEFAULT 0)`)
-  db.prepare('INSERT INTO tabs VALUES (?,?,?,?,?,?)').run('old','job','owner',now()+10000,0,now()+5000)
-  db.close()
-  const a=bind(source)
-  assert.ok(a.enter(true).busy)
-  a.close()
-  const read=new DatabaseSync(join(dir,'leases.sqlite'),{readOnly:true})
-  assert.equal(read.prepare('SELECT count(*) AS n FROM handoffs').get().n,0)
-  read.close()
-})
-
-test('failed preflight and explicit cancellation issue no handoff, including after timeout', t=>{
-  const {bind,now,advance}=fixture(t)
-  const b=bind('B')
-  const from=[source,title,url,now()-100]
-  const failed=bind(source)
-  failed.close({handoff:false})
-  assert.equal(b.enter(true).peer(...from),false)
-  b.leave()
-  const active=bind(source)
-  active.enter(true,30)
-  active.close({handoff:false})
-  assert.equal(b.enter(true).peer(...from),false)
-  b.leave()
-  const late=bind(source,now()+2000)
-  advance(3000)
-  const ticket=b.enter(true)
-  assert.equal(ticket.peer(...from),true)
-  late.close({handoff:false})
-  assert.equal(ticket.peer(...from),false)
-})
-
-test('cancelling a stale binding does not revoke the next owner handoff', t=>{
-  const {bind,now,advance}=fixture(t)
-  const b=bind('B')
-  const stale=bind(source,now()+1000)
-  advance(2000)
-  const fresh=bind(source)
-  fresh.close()
-  stale.close({handoff:false})
-  assert.ok(b.enter(true).peer(source,title,url,now()-1))
-})
-
-test('no default end time across hours of turns, no page data or action interface',t=>{
-  const {dir,advance,now}=fixture(t)
-  const options={id:'A',title:'Game | Facebook',url,run:'run-a',dir,clock:now}
-  for(const key of ['browser','screenshot','frames','action','state'])
-    assert.throws(()=>register({...options,[key]:{}}),/only local/)
-  const a=register(options)
-  const b=register({...options,id:'B',run:'run-b'})
-  try {
-    assert.deepEqual(Object.keys(a).sort(),['check','close','enter','leave','touch'])
-    for(let minute=0;minute<180;minute++){
-      a.touch()
-      const turn=b.enter(true)
-      assert.ok(turn.peer('A','(12) Game | Facebook',url,now()))
-      assert.ok(!turn.peer('A',options.title,url))
-      assert.ok(!turn.peer('A',options.title,url,now()+1))
-      b.check()
-      b.leave()
-      advance(60000)
-    }
-    a.enter(true)
-    a.check()
-  } finally {a.close();b.close()}
-})
-
-test('extended observation keeps the foreground past 30s and then yields in order',t=>{
-  const {bind,advance,now}=fixture(t)
-  const a=bind('A'), b=bind('B'), c=bind('C')
-  const turn=a.enter(true,45)
-  assert.equal(turn.until,now()+45000)
-  assert.equal(b.enter(true).position,1)
-  assert.equal(c.enter(true).position,2)
-  advance(31000)
-  a.check()
-  assert.equal(c.enter(true).position,2)
-  advance(14000)
-  assert.throws(()=>a.check(),/expired/)
-  assert.equal(b.enter(true).busy,false)
-  assert.equal(a.enter(true).position,2)
-  b.leave()
-  assert.equal(c.enter(true).busy,false)
+test('existing external anomaly report is retained across games until manual review',async t=>{
+  const api=await project(t)
+  const a=start(api)
+  a.alert('reported')
+  a.close(exit)
+  const b=start(api,1)
+  assert.equal(api.status().reason,'reported')
+  assert.throws(()=>attempt(b,'quote',quote),/paused/)
+  attempt(b,'play')
+  b.close()
+  const status=JSON.parse(execFileSync(process.execPath,[join(api.dir,'scripts','tab_leases.mjs'),'status']))
+  assert.equal(status.game,'verify-exit')
+  assert.equal(status.reason,'reported')
+  assert.equal('exitTicket' in status,false)
+  assert.equal('review' in status,false)
 })

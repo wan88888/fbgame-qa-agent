@@ -2,149 +2,163 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, copyFileSync, symlinkSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
-import { tmpdir } from 'node:os'
+import { mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { register } from '../scripts/tab_leases.mjs'
+import { DatabaseSync } from 'node:sqlite'
+import {project,start,tab} from './lease_fixture.mjs'
 
-function folder(t) {
-  const dir=mkdtempSync(join(tmpdir(),'qa-tests-'))
-  t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  return dir
-}
-
-function project(t) {
-  const dir=folder(t)
-  const script=join(dir,'scripts','tab_leases.mjs')
-  mkdirSync(join(dir,'scripts'))
-  copyFileSync(new URL('../scripts/tab_leases.mjs',import.meta.url),script)
-  const module=pathToFileURL(script).href
-  const ids=['A','B','C']
-  for (const id of ids) {
-    const run=join(dir,'validation','V2.3.2',id,'task')
-    mkdirSync(join(run,'Evidence'),{recursive:true})
-    writeFileSync(join(run,'TestTask.md'),'fixture')
-    mkdirSync(join(dir,id))
-  }
-  return {dir,module,ids}
-}
-
-test('the project registry rejects aliases, ambiguous identities and incomplete runs',async t=>{
-  const {dir,module}=project(t)
-  const {register,version}=await import(module)
-  assert.equal(version,'V2.3.2')
-  const run=join(dir,'validation',version,'A','task')
+test('canonical run binding, no per-tab account or clock overrides',async t=>{
+  const {dir,version,queueGame,runs:[run]}=await project(t)
+  assert.equal(version,'V2.3.3')
   const alias=join(dir,'alias')
   symlinkSync(run,alias,process.platform==='win32' ? 'junction' : 'dir')
-  const options={id:'tab1',run,title:'A',url:'demo-A'}
-  const held=register(options)
-  try {
-    assert.throws(()=>register({...options,id:'tab2',run:alias}),/already bound/)
-    assert.throws(()=>register({...options,run:join(dir,'validation',version,'B','task')}),/already bound/)
-    assert.throws(()=>register({...options,run:dir}),/invalid run/)
-    assert.throws(()=>register({...options,title:''}),/incomplete/)
-    assert.throws(()=>register({...options,id:'  '}),/invalid tab/)
-    assert.throws(()=>register({...options,clock:()=>1}),/invalid project clock/)
-    held.enter(true)
-    held.check()
-  } finally {held.close({handoff:false})}
+  const a=queueGame({run})
+  assert.throws(()=>queueGame({run:alias,resume:true}),/already bound/)
+  assert.throws(()=>queueGame({run:dir}),/invalid run/)
+  for(const k of ['dir','clock','account','browser','screenshot','frames','action','state'])
+    assert.throws(()=>queueGame({run,[k]:{}}),/only local/)
+  assert.throws(()=>a.bind(tab),/waiting/)
+  assert.equal(a.poll().busy,false)
+  assert.throws(()=>a.enter(true),/bind player/)
+  for(const bad of [{id:'  '},{title:''},{url:''},{browser:{}}])
+    assert.throws(()=>a.bind({...tab,...bad}),/binding/)
+  a.bind(tab)
+  a.bind({...tab,title:'(12) Player | Facebook'})
+  for (const bad of [{id:'tab-2'},{url:'wrong'},{title:'wrong'}])
+    assert.throws(()=>a.bind({...tab,...bad}),/different/)
+  a.close({gameExited:true})
 })
 
-test('three separate processes compete, one foreground lease, FIFO handoff to both peers',async t=>{
-  const {dir,module,ids}=project(t)
+test('three processes queue before opening a page and hand over only after verified exit',async t=>{
+  const {dir,module,runs}=await project(t)
   const program=`
-    import {register} from '${module}'
-    const id=process.argv[1]
-    const lease=register({id,run:process.argv[2],title:id,url:'demo-'+id})
+    import {queueGame} from '${module}'
+    const lease=queueGame({run:process.argv[1]})
     process.on('message',cmd=>{
-      if(cmd==='stop'){ lease.close(); process.exit(0) }
-      if(cmd==='release'){lease.leave(); process.send('released'); return}
-      if(cmd==='retire'){lease.close();process.send('retired');return}
-      if(cmd?.from){
-        const result=lease.enter(true)
-        process.send(result.busy?'busy':result.peer(cmd.from,cmd.from,'demo-'+cmd.from,cmd.opened))
+      if(cmd==='stop'){lease.close({gameExited:true});process.exit(0)}
+      if(cmd==='bind'){
+        try {lease.bind({id:'demo',title:'game',url:'test'});lease.enter(true);lease.check();lease.leave();process.send(true)}
+        catch(e){if(!e.message.includes('waiting')) throw e;process.send(false)}
         return
       }
-      if(cmd==='check'){
-        try { lease.check(); process.send(true) }
-        catch(e) { if(e.message!=='expired operation') throw e; process.send(false) }
-        return
-      }
-      if(cmd==='observe'){lease.touch();process.send('alive');return}
-      const result=lease.enter(true)
-      process.send(result.busy?{position:result.position}:result.count)
+      process.send(lease.poll())
     })
     process.send('ready')`
-  const jobs=ids.map(id=>spawn(process.execPath,['--input-type=module','-e',program,id,
-    join(dir,'validation','V2.3.2',id,'task')],
-    {env:{...process.env,TMPDIR:join(dir,id)},stdio:['ignore','ignore','inherit','ipc']}))
-  t.after(()=>jobs.forEach(p=>{ if(p.exitCode===null)p.kill() }))
-  const receive=p=>new Promise((resolve,reject)=>{
-    function exit() { p.off('message',message); reject(Error('worker exited early')) }
-    function message(value) { p.off('exit',exit); resolve(value) }
-    p.once('exit',exit)
-    p.once('message',message)
-  })
-  const command=(p,cmd)=>{const reply=receive(p); p.send(cmd); return reply}
-  const all=cmd=>Promise.all(jobs.map(p=>command(p,cmd)))
-  assert.deepEqual(await Promise.all(jobs.map(receive)),['ready','ready','ready'])
-  assert.deepEqual(await all('observe'),['alive','alive','alive'])
-  const race=await all('foreground')
-  assert.equal(race.filter(x=>x===3).length,1)
-  assert.deepEqual(race.filter(x=>x.position).map(x=>x.position).sort(),[1,2])
-  // The holder returns to the tail while all three workers compete again.
-  const order=[race.indexOf(3),race.findIndex(x=>x.position===1),race.findIndex(x=>x.position===2)]
-  const wins=[0,0,0]
-  for(let round=0;round<6;round++){
-    const holder=order[0]
-    wins[holder]++
-    assert.deepEqual(await all('check'),jobs.map((_,i)=>i===holder))
-    assert.deepEqual(await all('observe'),['alive','alive','alive'])
-    await command(jobs[holder],'release')
-    order.push(order.shift())
-    const next=await all('foreground')
-    // Each reply is a snapshot before or after the head has left the queue.
-    // The winner is deterministic even though the other positions can shift by one.
-    assert.equal(next[order[0]],3)
-    for(const rank of [1,2]) assert.ok([rank,rank+1].includes(next[order[rank]].position))
+  const workers=runs.map((run,i)=>spawn(process.execPath,['--input-type=module','-e',program,run],
+    {env:{...process.env,TMPDIR:join(dir,String(i))},stdio:['ignore','ignore','inherit','ipc']}))
+  t.after(()=>workers.forEach(p=>{if(p.exitCode===null)p.kill()}))
+  function receive(p) {
+    return new Promise((resolve,reject)=>{
+      function exit(){p.off('message',message);reject(Error('worker exited early'))}
+      function message(value){p.off('exit',exit);resolve(value)}
+      p.once('exit',exit)
+      p.once('message',message)
+    })
   }
-  assert.deepEqual(wins,[2,2,2])
-  const [winner,firstIndex,secondIndex]=order
-
-  const opened=Date.now()
-  assert.equal(await command(jobs[winner],'retire'),'retired')
-  const remaining=jobs.filter((_,i)=>i!==winner)
-  const takeover=await Promise.all(remaining.map(p=>command(p,{from:'ABC'[winner],opened})))
-  const first=jobs[firstIndex]
-  const second=jobs[secondIndex]
-  assert.equal(takeover[remaining.indexOf(first)],true)
-  assert.equal(takeover[remaining.indexOf(second)],'busy')
-  await command(first,'release')
-  assert.equal(await command(second,{from:'ABC'[winner],opened}),true)
-  await Promise.all(jobs.map(p=>{const exit=once(p,'exit');p.send('stop');return exit}))
+  const command=(p,cmd)=>{const reply=receive(p);p.send(cmd);return reply}
+  const stop=p=>{const exit=once(p,'exit');p.send('stop');return exit}
+  await Promise.all(workers.map(receive))
+  const poll=()=>Promise.all(workers.map(p=>command(p,'poll')))
+  await poll()
+  const stable=await poll()
+  const owner=stable.findIndex(x=>!x.busy)
+  const next=stable.findIndex(x=>x.position===1)
+  const last=stable.findIndex(x=>x.position===2)
+  assert.deepEqual([owner,next,last].sort(),[0,1,2])
+  assert.deepEqual(await Promise.all(workers.map(p=>command(p,'bind'))),workers.map((_,i)=>i===owner))
+  assert.equal((await command(workers[next],'poll')).busy,true)
+  await stop(workers[owner])
+  assert.equal((await command(workers[last],'poll')).busy,true)
+  assert.equal((await command(workers[next],'poll')).busy,false)
+  await stop(workers[next])
+  assert.equal((await command(workers[last],'poll')).busy,false)
+  await stop(workers[last])
 })
 
-test('same tab/run collision, timeout, crash cleanup and stale release',t=>{
-  const dir=folder(t)
-  let now=1000
-  const bind=(id,run,stop=500000)=>register({id,run,stop,dir,clock:()=>now})
-  const a=bind('A','first')
-  assert.throws(()=>bind('A','second'),/bound/)
-  assert.throws(()=>bind('B','first'),/bound/)
-  const b=bind('B','second')
+test('cancelled and abandoned waiters expire, active owners never release by timeout',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api)
+  const wait=()=>api.queueGame({run:api.runs[1]})
+  wait().close()
+  const b=wait()
+  const c=api.queueGame({run:api.runs[2]})
+  assert.equal(c.poll().position,2)
+  t.mock.timers.tick(90000)
+  c.poll()
+  t.mock.timers.tick(31000)
+  assert.throws(()=>b.poll(),/expired/)
+  assert.deepEqual(c.poll(),{busy:true,position:1,verifyExit:true})
+  assert.throws(()=>a.touch(),/expired/)
+  const stale=api.status().exitTicket
+  const resumed=start(api,0,{resume:true})
+  a.close({gameExited:true})
+  assert.throws(()=>api.confirmExit({exitTicket:stale,gameExited:true}),/stale/)
+  assert.ok(c.poll().busy)
+  resumed.close()
+  assert.ok(c.poll().verifyExit)
+  const {exitTicket}=api.status()
+  assert.throws(()=>api.confirmExit({exitTicket}),/verify/)
+  api.confirmExit({exitTicket,gameExited:true})
+  assert.equal(c.poll().busy,false)
+  assert.throws(()=>api.confirmExit({exitTicket,gameExited:true}),/stale/)
+})
+
+test('original tab required on interruption and target deadline cannot authorize late handover',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api,0,{stop:Date.now()+1000})
+  assert.equal(a.enter(true).until,Date.now()+1000)
+  t.mock.timers.tick(1001)
+  assert.throws(()=>a.check(),/deadline/)
+  a.close({gameExited:true})
+  assert.equal(api.status().game,'verify-exit')
+  const resumed=api.queueGame({run:api.runs[0],resume:true})
+  assert.throws(()=>resumed.bind({...tab,id:'other'}),/different/)
+  resumed.bind(tab)
+  resumed.close({gameExited:true})
+  assert.equal(api.status().game,'idle')
+})
+
+test('live pre-upgrade owner blocks admission without deleting its record',async t=>{
+  const api=await project(t)
+  const dir=join(api.dir,'validation','.tab-sessions')
+  mkdirSync(dir,{mode:0o700})
+  const db=new DatabaseSync(join(dir,'leases.sqlite'))
+  db.exec('CREATE TABLE tabs(tab TEXT PRIMARY KEY, expires INTEGER)')
+  db.prepare('INSERT INTO tabs VALUES (?,?)').run('old',Date.now()+100000)
+  assert.throws(()=>start(api),/legacy/)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tabs').get().n,1)
+  db.exec('UPDATE tabs SET expires=1')
+  db.close()
+  start(api).close({gameExited:true})
+})
+
+test('bounded one-gesture turns support long observations but not unlimited extensions',async t=>{
+  const api=await project(t)
+  t.mock.timers.enable({apis:['Date'],now:1000000})
+  const a=start(api)
+  for(const seconds of [0,-1,1.5,61]) assert.throws(()=>a.enter(true,seconds),/invalid/)
+  assert.throws(()=>a.enter(false),/invalid/)
+  assert.throws(()=>a.check(),/expired/)
+  const turn=a.enter(true,45)
+  assert.equal(turn.until,Date.now()+45000)
+  assert.throws(()=>a.enter(true),/leave/)
+  t.mock.timers.tick(31000)
+  a.check()
+  assert.throws(()=>a.check(),/expired/)
+  a.leave()
   a.enter(true)
-  assert.ok(b.enter(true).busy)
-  now+=26000
-  assert.ok(!b.enter(true).busy)
-  assert.throws(()=>a.check(true),/expired/)
-  now+=121000
-  const fresh=bind('A','first',now+800)
-  fresh.enter(true)
-  a.close()
-  assert.throws(()=>bind('A','stale'),/bound/)
-  now+=801
-  assert.throws(()=>fresh.enter(true),/deadline/)
-  b.close()
-  fresh.close()
+  t.mock.timers.tick(14000)
+  a.touch()
+  t.mock.timers.tick(1001)
+  assert.throws(()=>a.check(),/expired/)
+  for(let minute=0;minute<180;minute++) {
+    a.enter(true)
+    a.check()
+    a.leave()
+    t.mock.timers.tick(60000)
+  }
+  a.close({gameExited:true})
+  assert.throws(()=>a.poll(),/closed/)
 })

@@ -46,9 +46,10 @@ class PreflightTests(unittest.TestCase):
         self.assertNotIn(str(self.root), str(data))
         self.assertIn("默认不限时", (run / "TestTask.md").read_text())
 
-    def test_three_games_start_in_the_same_second(self):
+    def test_three_games_register_without_launching_in_the_same_second(self):
         def start(name):
             output = self.cli("start", "--start", self.start[2], "--game", name, "--build", "1")
+            self.assertIn("未取得开测资格", output)
             path, _, sample, timing = output.splitlines()[:4]
             run = self.root / path
             self.assertIn(f"| 游戏名、运行编号 | {name} / ", (run / "TestTask.md").read_text())
@@ -64,6 +65,33 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(len(set(runs)), 3)
         self.assertEqual(len(set(samples)), 3)
         self.assertEqual(len(set(timings)), 1)
+        self.assertFalse((self.root / "validation/.tab-sessions").exists())
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node with built-in SQLite")
+    def test_new_run_integrates_with_serial_gate_and_account_summary(self):
+        run = self.root / self.cli(*self.start).splitlines()[0]
+        self.assertIn("账号保护", (run / "TestTask.md").read_text())
+        self.assertIn("串行与取证", (run / "TestReport.md").read_text())
+        program = """
+            import { version, queueGame } from './scripts/tab_leases.mjs'
+            if (version !== process.argv[2]) throw Error('prompt version mismatch')
+            const lease = queueGame({run:process.argv[1]})
+            if (lease.poll().busy) throw Error('unexpected owner')
+            lease.bind({id:'one', title:'fixture', url:'fixture'})
+            lease.enter(true)
+            const id = lease.check('ad')
+            lease.leave()
+            lease.finish(id, 'no-fill')
+            lease.close({gameExited:true})
+        """
+        subprocess.run(["node", "--input-type=module", "-e", program, str(run), run.parents[1].name],
+                       cwd=self.root, check=True)
+        state = json.loads(subprocess.check_output(
+            ["node", "scripts/tab_leases.mjs", "status", str(run)], cwd=self.root))
+        self.assertEqual(state["game"], "idle")
+        self.assertEqual(state["limits"]["ad"]["round"], 1)
+        self.assertEqual(state["streak"], 1)
+        self.assertFalse(list((run / "Evidence").iterdir()))
 
     def test_summary_separates_modes_and_untrusted_records(self):
         run = self.root / self.cli(*self.start).splitlines()[0]
