@@ -1,4 +1,4 @@
-"""新轮次登记、探索缺口与只读计数。复用修复包的 Markdown 解析规则。"""
+"""玩家页测试 · 登记、任务查询、进度和续测。常用说法见 help。"""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import review_state as state
-from build_repair_pack import BUG, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows, slug
+import review_tasks as tasks
+from build_repair_pack import BUG, LEVELS, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows, slug
 
 ROOT = Path(__file__).resolve().parents[1]
 STATES = ("PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A")
@@ -64,7 +65,12 @@ def terminal_node(stop):
 def preflight(run, stop):
     """Local startup checks are diagnostic. Only the desktop session can verify tab ownership."""
     try:
-        with tempfile.TemporaryFile(dir=run / "Evidence") as probe:
+        directory = run / "Evidence" if run else ROOT / "validation"
+        if directory.is_symlink():
+            raise OSError("拒绝写入链接目录")
+        if not run and not directory.exists():
+            directory = ROOT
+        with tempfile.TemporaryFile(dir=directory) as probe:
             probe.write(b"qa")
             probe.flush()
         evidence = "可写"
@@ -81,11 +87,14 @@ def preflight(run, stop):
         decoder = "Pillow"
     except (ImportError, OSError):
         decoder = next((exe for exe in ("magick", "sips") if shutil.which(exe)), "未找到")
-    return {
+    checks = {
         "Python": "可用" if sys.version_info >= (3, 9) else "版本过低",
-        "七份记录": "已生成", "Evidence": evidence, "截图解码工具": decoder,
+        "Evidence": evidence, "截图解码工具": decoder,
         "辅助模块": "可读" if modules else "缺失或不可读", "终端 Node": terminal_node(stop),
     }
+    if run:
+        checks["七份记录"] = "已生成"
+    return checks
 
 
 def print_preflight(checks):
@@ -228,7 +237,7 @@ def fixed_case_gaps(row, cases):
     return ("修复结论待核对关联用例" if gaps else ""), gaps
 
 
-def regression_progress(run, task, cases):
+def regression_progress(run, task, cases, *, compact=False):
     """List gaps while the regression table is still being filled in. Never accept a fix."""
     ref = task.get("首轮目录", "")
     if not ref or ref == "不适用" or "{{" in ref:
@@ -252,6 +261,7 @@ def regression_progress(run, task, cases):
                 continue
             entries[match[0]].append(row)
     print("首轮原缺陷", len(first.issues), "项，按表检查缺口，证据仍须逐项复核")
+    results = Counter()
     for code, data in first.issues.items():
         found = entries.get(code, [])
         if len(found) != 1:
@@ -262,7 +272,9 @@ def regression_progress(run, task, cases):
                 or not re.search(r"\b" + data["level"] + r"\b", row[0])
                 or not (row[4] in REGRESSION_STATES or re.fullmatch(r"已验证修复（.+）", row[4]))):
             print("待补全或核对", code)
-        elif row[4] == "阻塞":
+            continue
+        results[row[4].split("（")[0]] += 1
+        if row[4] == "阻塞":
             print("阻塞待回访", code)
         elif row[4].startswith("已验证修复"):
             label, gaps = fixed_case_gaps(row, cases)
@@ -270,6 +282,10 @@ def regression_progress(run, task, cases):
                 print(f"{label} {code} {'、'.join(gaps)}".rstrip())
     for code in entries.keys() - first.issues.keys():
         print("非首轮原编号", code)
+    if compact:
+        print("回归表已登记 ·", " · ".join(f"{key} {results[key]}" for key in REGRESSION_STATES))
+        print("核对原编号的触发、正常及相邻路径证据和阻塞条件")
+        return
     from review_memory import suggest
     # Use only the registered defects, never an unrestricted full-game feature scan.
     suggest([(code, item["title"] + " " + item["data"].get("模块", ""), 0, set())
@@ -368,7 +384,7 @@ def next_step(signals, groups, methods):
     return "倒查可见入口、必检分支与证据。受阻项先核实解除条件，勿据此推断完成"
 
 
-def plan(signals, groups, label):
+def plan(signals, groups, label, *, compact=False):
     import review_memory as memory
     import review_strategy as strategy
 
@@ -388,8 +404,19 @@ def plan(signals, groups, label):
     except (ValueError, OSError):
         print("策略或索引不可用，按默认排序或原场景手工查漏")
     print("建议下一步 ·", next_step(signals, groups, methods))
-    if methods:
+    if methods and not compact:
         memory.display(methods)
+
+
+def case_gaps(cases, groups):
+    for code, row in cases.items():
+        status = row[7]
+        if status == "PASS" and not has_pass_record(row):
+            groups["PASS 待补实际结果或证据"].append(code)
+        elif status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
+            groups["失败待核对归因或关联"].append(code)
+        elif status in ("BLOCKED", "NOT TESTED"):
+            groups[status].append(code)
 
 
 def explore(run, *, resume=False, game=None, build=None):
@@ -400,16 +427,10 @@ def explore(run, *, resume=False, game=None, build=None):
     groups = defaultdict(list)
     case_text = read(run, "TestCases.md")
     cases = case_rows(case_text)
+    restricted = tasks.restrictions(task)
     if resume:
         state.resume(run, task, case_text, game, build)
-    for code, row in cases.items():
-        status = row[7]
-        if status == "PASS" and not has_pass_record(row):
-            groups["PASS 待补实际结果或证据"].append(code)
-        elif status == "FAIL" and not re.search(r"(?<![A-Za-z0-9])BUG-\d+", row[2] + " " + row[8]):
-            groups["失败待核对归因或关联"].append(code)
-        elif status in ("BLOCKED", "NOT TESTED"):
-            groups[status].append(code)
+    case_gaps(cases, groups)
 
     def show(label):
         if groups[label]:
@@ -417,7 +438,7 @@ def explore(run, *, resume=False, game=None, build=None):
 
     if mode == "专项回归":
         print("专项回归仅核对原编号、正常对照及相邻路径")
-        regression_progress(run, task, cases)
+        regression_progress(run, task, cases, compact=restricted)
         for label in ("失败待核对归因或关联", "PASS 待补实际结果或证据", "NOT TESTED", "BLOCKED"):
             show(label)
         return
@@ -432,7 +453,8 @@ def explore(run, *, resume=False, game=None, build=None):
                   "核对同行是否已有正常对照",
                   "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
         show(label)
-    plan(signals, groups, task.get("探索策略", "默认"))
+    if not restricted or groups["结果未知"]:
+        plan(signals, groups, task.get("探索策略", "默认"))
 
 
 def sampling_summary(run):
@@ -563,9 +585,120 @@ def summary(run):
                       for p in evidence.rglob("*")))
 
 
+def doctor():
+    """Run local diagnostics without registering a test or using a browser."""
+    from check_team_checks import verify
+    from review_memory import catalog
+
+    checks = preflight(None, None)
+    problems = []
+    for name, valid, hint in (
+        ("Python", {"可用"}, "使用 Python 3.9 或更高版本"),
+        ("终端 Node", {"内置依赖可用"}, "核对 Node 与 node:sqlite 支持"),
+        ("Evidence", {"可写"}, "检查 validation 或其父目录的写权限"),
+        ("截图解码工具", {"Pillow", "magick", "sips"}, "检查 Pillow、magick 或 sips"),
+        ("辅助模块", {"可读"}, "核对 tab_leases.mjs"),
+    ):
+        print("本地归档位置" if name == "Evidence" else name, checks[name])
+        if checks[name] not in valid:
+            problems.append(hint)
+    try:
+        prompt = read(ROOT / "prompts", "ReviewPrompt.md")
+        version = re.search(r"Prompt 版本 (V[\w.-]+)", prompt)
+        check(version and prompt == read(ROOT / "prompts/archive", f"ReviewPrompt.{version[1]}.md")
+              and f"export const version = '{version[1]}'" in read(ROOT / "scripts", "tab_leases.mjs"),
+              "版本不一致")
+        print("主规范、快照及协调模块版本一致", version[1])
+    except (ValueError, OSError):
+        problems.append("核对主规范、最新快照和协调模块版本")
+    try:
+        folder = ROOT / "templates"
+        check({p.name for p in folder.glob("*.md")} == RECORDS
+              and all(read(folder, name).strip() for name in RECORDS)
+              and read(ROOT / "scripts", "repair_pack.html").strip(), "模板缺失")
+        print("七份记录模板及修复包 HTML 可读")
+        errors = verify(read(ROOT / "references", "GameTestingChecklist.md"),
+                        read(folder, "ReviewChecklist.md"))
+        problems.extend(errors)
+        if not errors:
+            print("团队必检与历史检查已核对")
+    except (ValueError, OSError):
+        problems.append("检查七份记录模板、修复包 HTML 及团队清单")
+    try:
+        print("通用经验", len(catalog()), "条")
+    except (ValueError, OSError):
+        problems.append("运行 review_memory.py check 核对经验索引")
+    print("未登记、未排队。Chrome 权限、登录、原标签与账号保护须在开测时另行核实。")
+    check(not problems, "待处理 · " + " · ".join(problems))
+
+
+def progress(run, registration):
+    task = fields(read(run, "TestTask.md"))
+    text = read(run, "TestCases.md")
+    first = registration.mode == "完整提审"
+    features = read(run, "FeatureList.md") if first else None
+    state.identity(run, task, features, text)
+    cases = case_rows(text)
+    bugs = read(run, "BugList.md")
+    checklist = read(run, "ReviewChecklist.md") if first else None
+    for record, title in ((bugs, "缺陷清单"), (checklist, "提审审核检查表")):
+        if record is not None:
+            prefix = f"# {registration.game} · {title}\n\n运行编号 {registration.number} · Prompt {registration.version}\n"
+            check(record.startswith(prefix), f"{title}与本轮登记不符")
+    issues = tasks.issue_counts(bugs)
+    groups = defaultdict(list)
+    case_gaps(cases, groups)
+    restricted = tasks.restrictions(task)
+    print("只读记录 · 不代表实时画面、放行结论或操作授权")
+    done = sum(row[7] in ("PASS", "FAIL") for row in cases.values())
+    print(f"TC 有判定 {done}/{len(cases)}（含全部登记） · 有结果和依据字段 {sum(map(state.has_result, cases.values()))}")
+    for label in ("BLOCKED", "NOT TESTED", "失败待核对归因或关联", "PASS 待补实际结果或证据"):
+        if groups[label]:
+            print(label, "、".join(groups[label]))
+    levels = Counter(issues.values())
+    print("本轮新增已登记", len(issues), "·", " · ".join(f"{k} {levels[k]}" for k in (*LEVELS, "待定级")))
+    if groups["BLOCKED"]:
+        print("用例受阻 · 核对原 TC 的停点与补验条件")
+    if not first:
+        regression_progress(run, task, cases, compact=True)
+        return
+    team = team_rows(checklist, registration.mode)
+    judged = sum(row[2] in ("PASS", "FAIL") for row in team.values())
+    print(f"团队必检有判定 {judged}/{len(team)} · 受阻、未测和不适用分列")
+    for label in ("FAIL", "BLOCKED", "NOT TESTED", "N/A"):
+        ids = [key for key, row in team.items() if row[2] == label]
+        if ids:
+            print("必检", label, "、".join(ids))
+    signals = feature_gaps(run, cases, groups)
+    snapshot = state.reconstruct(run, task, cases, text, features)
+    state.apply(snapshot, signals, groups)
+    print(f"现场功能关联有依据用例 {snapshot['linked_features']}/{snapshot['features']} · 仅计已登记功能")
+    print("最近记录", snapshot["page"] or "位置未核实", "·", state.overview(snapshot))
+    for reason in ("结果未知", "收支不符", "路径缺证", "受阻", "待解锁", "回访条件已到",
+                   "回访条件未到", "回访缺读数", "待测路径", "未见可判定用例"):
+        if groups[reason]:
+            print(reason, "、".join(groups[reason]))
+    if groups["结果未知"]:
+        print("必须停止输入 · 先核实原操作、账号保护和当前画面，不得重放")
+    elif registration.phase == "完成":
+        print("报告已完成，核对交付复核和剩余限制")
+    elif not restricted:
+        plan(signals, groups, task.get("探索策略", "默认"), compact=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    guide = commands.add_parser("help", help="常用指令或查询一句话的用法，不执行任务")
+    guide.add_argument("phrase", nargs="?")
+    commands.add_parser("doctor", help="独立检查本地环境，不登记、不排队")
+    listing = commands.add_parser("tasks", help="查看本地测试任务")
+    tasks.selectors(listing)
+    listing.add_argument("--open", action="store_true", dest="pending", help="排除报告已完成的轮次")
+    listing.add_argument("--json", action="store_true")
+    card = commands.add_parser("progress", help="只读本轮进度，省略目录时按登记唯一定位")
+    card.add_argument("run", nargs="?", type=Path)
+    tasks.selectors(card)
     new = commands.add_parser("start", help="登记新轮次")
     new.add_argument("--start", type=int, required=True, help="三项齐备时读取的 Unix 秒")
     new.add_argument("--game", required=True)
@@ -584,12 +717,29 @@ def main():
     output.add_argument("--json", action="store_true")
     output.add_argument("--mermaid", action="store_true", help="仅输出实见页面及跳转图")
     resume = commands.add_parser("resume", help="核实原轮登记并列出续测停点，不取得账号名额")
-    resume.add_argument("run", type=Path)
-    resume.add_argument("--game")
-    resume.add_argument("--build")
+    resume.add_argument("run", nargs="?", type=Path, help="原轮目录，省略时只匹配未完成任务")
+    tasks.selectors(resume)
     args = parser.parse_args()
     try:
-        if args.action == "start":
+        if args.action == "help":
+            tasks.help_menu(args.phrase)
+        elif args.action == "doctor":
+            doctor()
+        elif args.action == "tasks":
+            tasks.find(ROOT, args)
+        elif args.action in ("resume", "progress"):
+            if args.run:
+                run, registration = args.run, tasks.registration(args.run)
+            else:
+                run, registration = tasks.find(ROOT, args)
+            check(f"\n本轮规范 {registration.version} · " in read(run, "TestTask.md"), "本轮规范与报告不符")
+            check(tasks.matches(registration, args), "游戏或构建不符，请核对运行编号、日期和测试类型")
+            print(registration.label())
+            if args.action == "resume":
+                explore(run, resume=True, game=registration.game, build=registration.build)
+            else:
+                progress(run, registration)
+        elif args.action == "start":
             create(args)
         elif args.action == "state":
             task = fields(read(args.run, "TestTask.md"))
@@ -602,8 +752,6 @@ def main():
                 state.mermaid(snapshot)
             else:
                 state.show(snapshot, graph=True)
-        elif args.action == "resume":
-            explore(args.run, resume=True, game=args.game, build=args.build)
         elif args.action == "explore":
             explore(args.run)
         else:

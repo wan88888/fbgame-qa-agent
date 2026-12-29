@@ -1,6 +1,6 @@
 # 游戏状态与动态规划
 
-V3.1.0 由 Codex 通过 Computer Use 核实画面，在原 [FeatureList](../templates/FeatureList.md) 和 [TestCases](../templates/TestCases.md) 中记录关键变化。脚本按本轮登记重建状态，不接触浏览器、账号协调器、其他游戏或人工反馈。游戏名、入口、构建三项输入及七份交付记录不变。
+V3.2.0 由 Codex 通过 Computer Use 核实画面，在原 [FeatureList](../templates/FeatureList.md) 和 [TestCases](../templates/TestCases.md) 中记录关键变化。脚本按本轮登记重建状态，不接触浏览器、账号协调器、其他游戏或人工反馈。游戏名、入口、构建三项输入及七份交付记录不变。
 
 ## 查看本轮
 

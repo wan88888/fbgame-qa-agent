@@ -218,7 +218,11 @@ def reconstruct(run, task, cases, case_text, text, *, now=None):
                 groups["路径受阻"].append(sid)
             else:
                 groups["待测路径"].append(sid)
+    visible = [f for f, row in feature_rows.items()
+               if not any(mark in row[5] for mark in ("【历史】", "仅历史", "仅由历史"))]
+    linked = sum(any(t in cases and has_result(cases[t]) for t in links[f]) for f in visible)
     return dict(event=latest, page=page, values=values, pages=sorted(pages), routes=list(routes.values()),
+                features=len(visible), linked_features=linked,
                 changes=changes, revisits=revisits, counts=dict(counts),
                 gaps={k: list(dict.fromkeys(groups[k])) for k in GAPS if groups[k]})
 

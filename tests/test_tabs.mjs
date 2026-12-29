@@ -9,7 +9,7 @@ import {project,start,tab} from './lease_fixture.mjs'
 
 test('canonical run binding, no per-tab account or clock overrides',async t=>{
   const {dir,version,queueGame,runs:[run]}=await project(t)
-  assert.equal(version,'V3.1.0')
+  assert.equal(version,'V3.2.0')
   const alias=join(dir,'alias')
   symlinkSync(run,alias,process.platform==='win32' ? 'junction' : 'dir')
   const a=queueGame({run})
