@@ -88,7 +88,7 @@ class TaskTests(ProjectFixture):
     def test_legacy_compatible_header_no_automatic_resume(self):
         r = self.start()
         for file in r.glob("*.md"):
-            file.write_text(file.read_text().replace("V3.3.0", "V3.0.0"))
+            file.write_text(file.read_text().replace("V3.4.0", "V3.0.0"))
         old = r.parents[2] / "V3.0.0" / r.parent.name / r.name
         old.parent.mkdir(parents=True)
         shutil.move(r, old)
@@ -160,13 +160,13 @@ class TaskTests(ProjectFixture):
     def test_31_resume_and_mixed_checklist_rejected(self):
         run = self.start()
         for file in run.glob("*.md"):
-            file.write_text(file.read_text().replace("V3.3.0", "V3.1.0"))
+            file.write_text(file.read_text().replace("V3.4.0", "V3.1.0"))
         path = run.parents[2] / "V3.1.0" / run.parent.name / run.name
         path.parent.mkdir(parents=True)
         shutil.move(run, path)
         self.assertIn("V3.1.0", self.command("resume"))
         check = path / "ReviewChecklist.md"
-        check.write_text(check.read_text().replace("V3.1.0", "V3.3.0"))
+        check.write_text(check.read_text().replace("V3.1.0", "V3.4.0"))
         self.assertIn("提审审核检查表与本轮登记不符", self.command("progress", error=True))
 
     def test_bad_date_empty_index_and_non_disclosure(self):

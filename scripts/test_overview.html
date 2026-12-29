@@ -32,9 +32,11 @@ dialog{border:0;border-radius:16px;background:#102633;color:white;padding:14px;m
 @media(max-width:850px){.split{grid-template-columns:1fr}.stat{padding:0 14px}header .container{flex-wrap:wrap;gap:8px;padding:10px 16px}nav{order:3;width:100%;gap:18px}html{scroll-padding-top:106px}.chart{gap:7%}}
 @media(max-width:650px){main{padding:14px 12px}section,.panel{padding:15px;border-radius:12px}.banner{padding:18px}.banner p{max-width:100%}.banner svg{display:none}.stats{grid-template-columns:1fr 1fr;row-gap:18px;padding:14px 0}.stat:nth-child(3){border:0}.value{font-size:23px}.ring{width:112px}.ring strong{font-size:21px}.legend{min-width:48%}.tag{font-size:11px;padding:3px 6px}summary,.route{gap:7px;flex-wrap:wrap}.desc{grid-template-columns:1fr;gap:4px}.desc b{margin-top:6px}.map{grid-template-columns:1fr;gap:14px;padding:12px}.branch button:after{display:none}.tiles{gap:5px}.tiles button{padding:6px 1px}.route strong,.title{min-width:110px}.thumb{width:46%}.gallery{grid-template-columns:1fr 1fr;gap:8px}.photo img{height:100px}.photo{padding:6px}}
 @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:11px}header,.controls,.map,dialog,.links,.no-print{display:none!important}main{padding:0}section,.panel{padding:12px;box-shadow:none}.split,.hero,details,.route,.photo{break-inside:avoid}.split{grid-template-columns:1fr 1fr}.stat{padding:0 10px}.value{font-size:19px}.gallery{grid-template-columns:repeat(3,1fr)}.routes{display:block!important}.thumb img{height:58px}.thumb{width:90px}.branch{display:none}summary:after{display:none}}
+.moment{display:grid;grid-template-columns:155px 1fr;gap:18px;break-inside:avoid}.moment time{padding-top:13px;text-align:right;font-variant-numeric:tabular-nums}.event{border-left:2px solid #c8dedf;padding:10px 0 14px 22px;position:relative}.event:before{content:"";position:absolute;left:-6px;top:18px;background:var(--c,#007564);border-radius:50%;width:10px;height:10px;outline:4px solid white}.event small{display:block;margin:4px 0}.event:target{background:#f1faf8}.event .id{color:#466271}.moment:last-child .event{border-color:transparent}
+@media(max-width:640px){.moment{grid-template-columns:80px 1fr;gap:10px}.moment time{font-size:12px}.event{padding-left:14px}}
 </style>
 <header><div class="container"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#007564"/><path d="M8 20l6 6L28 10M8 11h8" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>测试总览<span> / QA</span></div>
-<nav><a href="#top">概况</a><a href="#issues">缺陷</a><a href="#coverage">覆盖</a><a id="maplink" href="#paths">探索地图</a><a href="#tests">用例</a><a href="#evidence">证据库</a></nav>
+<nav><a href="#top">概况</a><a href="#issues">缺陷</a><a href="#coverage">覆盖</a><a id="maplink" href="#paths">探索地图</a><a href="#timeline">时间线</a><a href="#tests">用例</a><a href="#evidence">证据库</a></nav>
 <button class="primary" id="print">打印报告</button></div></header>
 <main id="top">
 <noscript>请启用本地 JavaScript 查看交互报告。</noscript>
@@ -46,6 +48,7 @@ dialog{border:0;border-radius:16px;background:#102633;color:white;padding:14px;m
 <section id="issues"></section>
 <section id="coverage"></section>
 <section id="paths"></section>
+<section id="timeline"></section>
 <section id="tests"></section>
 <section id="evidence"></section>
 <footer><div class="links wrap" id="links"></div><p class="note foot">内部 QA 记录 · 附件链接仅在原目录有效。结论沿用本轮报告，提审和上线须经人工确认。</p></footer>
@@ -394,6 +397,38 @@ function tools(parent, text) {
   input.setAttribute("aria-label", text);
   return { controls, input };
 }
+function drawTimeline({ started, events, stats }) {
+  const panel = get("timeline");
+  head(panel, "测试时间线", "按登记时刻排列 · 本机时区");
+  const format = (seconds) => new Date(seconds * 1000).toLocaleString("zh-CN", { hour12: false });
+  if (started != null) add(panel, "p", "note", "开测登记 · " + format(started));
+  if (!events.length) {
+    add(panel, "p", "empty", "未登记断点，无法统计异常或恢复情况。");
+    return;
+  }
+  const badges = add(panel, "div", "wrap");
+  const tone = { 异常: "N/A", 已恢复: "PASS", 未恢复: "FAIL", 待核实: "BLOCKED" };
+  for (const [name, n] of Object.entries(stats)) pill(badges, tone[name], name + " " + n);
+  add(panel, "p", "note foot", "每条异常只计最后状态。恢复只反映现场处置，缺陷和账号限制仍须独立核实。");
+  for (const e of events) {
+    const line = add(panel, "div", "moment");
+    const ts = add(line, "time", "note", format(e.at));
+    ts.dateTime = new Date(e.at * 1000).toISOString();
+    const item = add(line, "div", "event");
+    item.id = e.id;
+    const labels = add(item, "div", "wrap");
+    add(labels, "span", "id", e.id);
+    add(labels, "b", "", e.kind);
+    if (e.parent) ref(labels, e.parent, "对应 " + e.parent);
+    if (e.tc !== "-") caseRefs(labels, [e.tc]);
+    if (e.state !== "-" && get(e.state)) ref(labels, e.state);
+    if (e.page) add(labels, "span", "", e.page);
+    if (e.seconds) add(labels, "span", "note", "连续观察 " + e.seconds + " 秒");
+    for (const tag of e.limits) pill(labels, "BLOCKED", tag);
+    add(item, "small", "", "已用刷新（测试 / 恢复） " + e.refresh + "　·　当时受阻或未测用例 " + e.open.length);
+  }
+}
+drawTimeline(data.timeline);
 const testBox = get("tests");
 head(testBox, "测试用例", "点击展开预期、实际与证据");
 const search = tools(testBox, "查找 TC、功能、检查项、缺陷或关键词");

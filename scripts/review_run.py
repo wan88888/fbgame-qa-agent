@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import review_state as state
+import review_schedule as scheduling
 import review_tasks as tasks
 from build_repair_pack import BUG, LEVELS, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows, slug
 
@@ -237,17 +238,24 @@ def fixed_case_gaps(row, cases):
     return ("修复结论待核对关联用例" if gaps else ""), gaps
 
 
-def regression_progress(run, task, cases, *, compact=False):
+def regression_progress(run, task, cases, *, compact=False, output=None, resume=False, completed=False):
     """List gaps while the regression table is still being filled in. Never accept a fix."""
+    emit = print if output != "json" else lambda *args: None
+    candidates = []
     ref = task.get("首轮目录", "")
     if not ref or ref == "不适用" or "{{" in ref:
-        print("未登记首轮目录，请核对原编号")
+        check(not output, "未登记首轮目录，请核对原编号")
+        emit("未登记首轮目录，请核对原编号")
         return
     first = load_run((run / ref).resolve())
-    check(first.mode == "完整提审" and first.root != run.resolve()
-          and task.get("游戏名、运行编号", "").split(" / ", 1)[0] == first.game
-          and task.get("首轮运行编号") == first.number and task.get("原构建") == first.build,
-          "请核对首轮游戏、运行编号和原构建")
+    check(
+        first.mode == "完整提审"
+        and first.root != run.resolve()
+        and task.get("游戏名、运行编号", "").split(" / ", 1)[0] == first.game
+        and task.get("首轮运行编号") == first.number
+        and task.get("原构建") == first.build,
+        "请核对首轮游戏、运行编号和原构建",
+    )
     entries = defaultdict(list)
     for block in re.split(r"(?m)^## ", read(run, "BugList.md"))[1:]:
         if not block.startswith("历史缺陷回归"):
@@ -257,39 +265,62 @@ def regression_progress(run, task, cases, *, compact=False):
                 continue
             match = re.match(BUG + r"\b", row[0])
             if not match:
-                print("回归表存在无法识别的原编号，请核对")
+                emit("回归表存在无法识别的原编号，请核对")
                 continue
             entries[match[0]].append(row)
-    print("首轮原缺陷", len(first.issues), "项，按表检查缺口，证据仍须逐项复核")
+    emit("首轮原缺陷", len(first.issues), "项，按表检查缺口，证据仍须逐项复核")
     results = Counter()
-    for code, data in first.issues.items():
+
+    def pending(code, reason):
+        emit(reason, code)
+        candidates.append({"target": code, "reason": reason, "goal": "按原触发、正常及相邻路径核对本轮证据"})
+
+    for code, data in sorted(first.issues.items(), key=lambda item: item[1]["level"]):
         found = entries.get(code, [])
         if len(found) != 1:
-            print("重复原编号" if found else "待验收", code)
+            pending(code, "重复原编号" if found else "待验收")
             continue
         row = found[0]
-        if (len(row) != 7 or any(not cell or "{{" in cell for cell in row)
-                or not re.search(r"\b" + data["level"] + r"\b", row[0])
-                or not (row[4] in REGRESSION_STATES or re.fullmatch(r"已验证修复（.+）", row[4]))):
-            print("待补全或核对", code)
+        if (
+            len(row) != 7
+            or any(not cell or "{{" in cell for cell in row)
+            or not re.search(r"\b" + data["level"] + r"\b", row[0])
+            or not (row[4] in REGRESSION_STATES or re.fullmatch(r"已验证修复（.+）", row[4]))
+        ):
+            pending(code, "待补全或核对")
             continue
         results[row[4].split("（")[0]] += 1
         if row[4] == "阻塞":
-            print("阻塞待回访", code)
+            emit("阻塞待回访", code)
         elif row[4].startswith("已验证修复"):
             label, gaps = fixed_case_gaps(row, cases)
             if label:
-                print(f"{label} {code} {'、'.join(gaps)}".rstrip())
+                candidates.append(
+                    {"target": code, "reason": label, "goal": "核实本轮关联用例，不自动关闭原编号"}
+                )
+                emit(f"{label} {code} {'、'.join(gaps)}".rstrip())
     for code in entries.keys() - first.issues.keys():
-        print("非首轮原编号", code)
-    if compact:
-        print("回归表已登记 ·", " · ".join(f"{key} {results[key]}" for key in REGRESSION_STATES))
-        print("核对原编号的触发、正常及相邻路径证据和阻塞条件")
+        emit("非首轮原编号", code)
+    report = scheduling.decide(
+        run, task, cases, {}, candidates, resume=resume, completed=completed, originals=set(first.issues)
+    )
+    if output == "json":
+        print(json.dumps(report, ensure_ascii=False))
+        return
+    scheduling.show(report, compact=compact, resume=resume, regression=True, details=bool(output))
+    if compact or report["hold"] or output:
+        emit("回归表已登记 ·", " · ".join(f"{key} {results[key]}" for key in REGRESSION_STATES))
+        emit("核对原编号的触发、正常及相邻路径证据和阻塞条件")
         return
     from review_memory import suggest
+
     # Use only the registered defects, never an unrestricted full-game feature scan.
-    suggest([(code, item["title"] + " " + item["data"].get("模块", ""), 0, set())
-             for code, item in first.issues.items()])
+    suggest(
+        [
+            (code, item["title"] + " " + item["data"].get("模块", ""), 0, set())
+            for code, item in first.issues.items()
+        ]
+    )
 
 
 def case_rows(text):
@@ -354,8 +385,8 @@ def feature_gaps(run, cases, groups):
     return signals
 
 
-def next_step(signals, groups, methods):
-    """Choose one actionable gap. Nothing here is permission to operate the player."""
+def candidate_steps(signals, groups, methods):
+    """Rank current gaps. Nothing here is permission to operate the player."""
     available = {code for code, _, _, _ in signals}
     goals = (
         ("结果未知", "停止输入，先核实原操作和当前页面，重新定位前不得重放"),
@@ -369,29 +400,37 @@ def next_step(signals, groups, methods):
         ("回访条件已到", "核实入口是否已开放，确认后更新标签并验证实际效果"),
         ("可回访", "确认条件已满足，复走原停点并核对后续操作"),
         ("待测路径", "核对当前起点和条件，优先补未验证分支，勿重放旧操作"),
+        ("NOT TESTED", "核对该用例前置与判据，只在条件满足后验证"),
         ("未见可判定用例", "先验证正常路径和可观察结果，再只改变一个条件"),
         ("核对同行是否已有正常对照", "复用有依据的正常样本，核对唯一变化"),
         ("检查是否还需边界或冲突对照", "核实是否有未覆盖的边界或跨入口冲突"),
     )
     for reason, goal in goals:
-        pending = [c for c in groups[reason] if c.startswith(("TC-", "S-")) or c in available or reason == "回访条件已到"]
+        pending = [
+            c
+            for c in groups[reason]
+            if c.startswith(("TC-", "S-")) or c in available or reason == "回访条件已到"
+        ]
         if not pending:
             continue
         method = next((m for m in methods if m["context"] in pending), None)
-        target = method["context"] if method else pending[0]
-        hint = f" · 可对照 {method['id']}" if method else ""
-        return f"{target} · {reason} · {goal}{hint}"
-    return "倒查可见入口、必检分支与证据。受阻项先核实解除条件，勿据此推断完成"
+        if method:
+            pending.remove(method["context"])
+            pending.insert(0, method["context"])
+        for target in pending:
+            hint = f" · 可对照 {method['id']}" if method and target == method["context"] else ""
+            yield {"target": target, "reason": reason, "goal": goal + hint}
 
 
-def plan(signals, groups, label, *, compact=False):
+def plan(
+    run, task, cases, snapshot, signals, groups, *, compact=False, output=None, resume=False, completed=False
+):
     import review_memory as memory
     import review_strategy as strategy
 
     methods = []
-    if groups["结果未知"]:
-        print("建议下一步 ·", next_step(signals, groups, methods))
-        return
+    notice = ""
+    label = task.get("探索策略", "默认")
     try:
         entries = memory.catalog()
         default = memory.ranked(entries, signals, 5)
@@ -400,11 +439,32 @@ def plan(signals, groups, label, *, compact=False):
         if code:
             methods = memory.ranked(entries, signals, 5, code)
             if methods != default:
-                print("同级建议提前", code, "· 实际据此改变顺序且已取证时在证据列注明")
+                notice = f"同级建议提前 {code} · 实际据此改变顺序且已取证时在证据列注明"
     except (ValueError, OSError):
-        print("策略或索引不可用，按默认排序或原场景手工查漏")
-    print("建议下一步 ·", next_step(signals, groups, methods))
-    if methods and not compact:
+        notice = "策略或索引不可用，按默认排序或原场景手工查漏"
+    blocked = set(groups["受阻"]) | set(groups["待解锁"])
+    groups["NOT TESTED"] = [
+        tc for tc in groups["NOT TESTED"] if not blocked.intersection(re.findall(r"F-[0-9]+", cases[tc][2]))
+    ]
+    report = scheduling.decide(
+        run,
+        task,
+        cases,
+        snapshot,
+        candidate_steps(signals, groups, methods),
+        blocked_features=set(groups["受阻"] + groups["待解锁"]),
+        resume=resume,
+        completed=completed,
+    )
+    if output == "json":
+        print(json.dumps(report, ensure_ascii=False))
+        return
+    if not report["hold"] and notice:
+        print(notice)
+    if groups["结果未知"] and not compact and not resume and not output and not report["limits"]:
+        print("建议下一步 ·", groups["结果未知"][0], "· 结果未知 · 停止输入，先核实原操作")
+    scheduling.show(report, compact=compact, resume=resume, details=bool(output))
+    if methods and not compact and not report["hold"] and not output:
         memory.display(methods)
 
 
@@ -419,7 +479,7 @@ def case_gaps(cases, groups):
             groups[status].append(code)
 
 
-def explore(run, *, resume=False, game=None, build=None):
+def explore(run, *, resume=False, game=None, build=None, output=None, completed=False):
     """Keep first-round exploration blind. Only regressions use the registered baseline."""
     task = fields(read(run, "TestTask.md"))
     mode = task.get("测试类型")
@@ -427,7 +487,9 @@ def explore(run, *, resume=False, game=None, build=None):
     groups = defaultdict(list)
     case_text = read(run, "TestCases.md")
     cases = case_rows(case_text)
-    restricted = tasks.restrictions(task)
+    restricted = tasks.restrictions(task) if output != "json" else False
+    if output:
+        state.identity(run, task, read(run, "FeatureList.md") if mode == "完整提审" else None, case_text)
     if resume:
         state.resume(run, task, case_text, game, build)
     case_gaps(cases, groups)
@@ -437,24 +499,43 @@ def explore(run, *, resume=False, game=None, build=None):
             print(label, "、".join(groups[label]))
 
     if mode == "专项回归":
-        print("专项回归仅核对原编号、正常对照及相邻路径")
-        regression_progress(run, task, cases, compact=restricted)
+        if output != "json":
+            print("专项回归仅核对原编号、正常对照及相邻路径")
+        regression_progress(
+            run, task, cases, compact=restricted, output=output, resume=resume, completed=completed
+        )
+        if output:
+            return
         for label in ("失败待核对归因或关联", "PASS 待补实际结果或证据", "NOT TESTED", "BLOCKED"):
             show(label)
         return
 
     signals = feature_gaps(run, cases, groups)
     snapshot = state.reconstruct(run, task, cases, case_text, read(run, "FeatureList.md"))
-    state.show(snapshot)
     state.apply(snapshot, signals, groups)
+    if output:
+        plan(run, task, cases, snapshot, signals, groups, output=output, completed=completed)
+        return
+    state.show(snapshot)
     print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
-    for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
-                  "PASS 待补实际结果或证据", "NOT TESTED", "检查是否还需边界或冲突对照",
-                  "核对同行是否已有正常对照",
-                  "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
+    for label in (
+        "一次性",
+        "待复核",
+        "失败待核对归因或关联",
+        "可回访",
+        "未见可判定用例",
+        "PASS 待补实际结果或证据",
+        "NOT TESTED",
+        "检查是否还需边界或冲突对照",
+        "核对同行是否已有正常对照",
+        "待解锁",
+        "受阻",
+        "BLOCKED",
+        "关联 TC 缺失",
+        "功能清单缺编号",
+    ):
         show(label)
-    if not restricted or groups["结果未知"]:
-        plan(signals, groups, task.get("探索策略", "默认"))
+    plan(run, task, cases, snapshot, signals, groups, resume=resume)
 
 
 def sampling_summary(run):
@@ -649,7 +730,7 @@ def progress(run, registration):
     issues = tasks.issue_counts(bugs)
     groups = defaultdict(list)
     case_gaps(cases, groups)
-    restricted = tasks.restrictions(task)
+    tasks.restrictions(task)
     print("只读记录 · 不代表实时画面、放行结论或操作授权")
     done = sum(row[7] in ("PASS", "FAIL") for row in cases.values())
     print(f"TC 有判定 {done}/{len(cases)}（含全部登记） · 有结果和依据字段 {sum(map(state.has_result, cases.values()))}")
@@ -661,7 +742,7 @@ def progress(run, registration):
     if groups["BLOCKED"]:
         print("用例受阻 · 核对原 TC 的停点与补验条件")
     if not first:
-        regression_progress(run, task, cases, compact=True)
+        regression_progress(run, task, cases, compact=True, completed=registration.phase == "完成")
         return
     team = team_rows(checklist, registration.mode)
     judged = sum(row[2] in ("PASS", "FAIL") for row in team.values())
@@ -681,10 +762,7 @@ def progress(run, registration):
             print(reason, "、".join(groups[reason]))
     if groups["结果未知"]:
         print("必须停止输入 · 先核实原操作、账号保护和当前画面，不得重放")
-    elif registration.phase == "完成":
-        print("报告已完成，核对交付复核和剩余限制")
-    elif not restricted:
-        plan(signals, groups, task.get("探索策略", "默认"), compact=True)
+    plan(run, task, cases, snapshot, signals, groups, compact=True, completed=registration.phase == "完成")
 
 
 def main():
@@ -720,6 +798,21 @@ def main():
     resume = commands.add_parser("resume", help="核实原轮登记并列出续测停点，不取得账号名额")
     resume.add_argument("run", nargs="?", type=Path, help="原轮目录，省略时只匹配未完成任务")
     tasks.selectors(resume)
+    schedule = commands.add_parser("schedule", help="查看本轮调度、回访与恢复限制")
+    schedule.add_argument("run", nargs="?", type=Path)
+    tasks.selectors(schedule)
+    schedule.add_argument("--json", action="store_true")
+    checkpoint = commands.add_parser("checkpoint", help="记录关键停点、异常或已核实的恢复结果")
+    checkpoint.add_argument("run", type=Path)
+    kind = checkpoint.add_mutually_exclusive_group()
+    kind.add_argument("--stage", choices=scheduling.STAGES)
+    kind.add_argument("--incident", choices=scheduling.INCIDENTS)
+    kind.add_argument("--observe", help="补记原加载异常 E 编号的最新连续观察时长")
+    kind.add_argument("--resolve", help="原异常 E 编号")
+    checkpoint.add_argument("--result", choices=("已恢复", "未恢复"))
+    checkpoint.add_argument("--verified", action="store_true", help="仅记录已经完成的人工复核，不解除账号保护")
+    checkpoint.add_argument("--seconds", type=float, default=0, help="加载持续 0% 的有效连续观察秒数")
+    checkpoint.add_argument("--tc", help="本轮关联用例编号")
     args = parser.parse_args()
     try:
         if args.action == "help":
@@ -728,15 +821,29 @@ def main():
             doctor()
         elif args.action == "tasks":
             tasks.find(ROOT, args)
-        elif args.action in ("resume", "progress"):
+        elif args.action == "checkpoint":
+            run = args.run.resolve()
+            registration = tasks.registration(run)
+            task = fields(read(run, "TestTask.md"))
+            check(f"\n本轮规范 {registration.version} · " in read(run, "TestTask.md"), "本轮规范与报告不符")
+            text = read(run, "TestCases.md")
+            features = read(run, "FeatureList.md") if registration.mode == "完整提审" else None
+            state.identity(run, task, features, text)
+            cases = case_rows(text)
+            snapshot = state.reconstruct(run, task, cases, text, features) if features is not None else {}
+            scheduling.save(run, task, cases, snapshot, args)
+        elif args.action in ("resume", "progress", "schedule"):
             if args.run:
                 run, registration = args.run, tasks.registration(args.run)
             else:
                 run, registration = tasks.find(ROOT, args)
             check(f"\n本轮规范 {registration.version} · " in read(run, "TestTask.md"), "本轮规范与报告不符")
             check(tasks.matches(registration, args), "游戏或构建不符，请核对运行编号、日期和测试类型")
-            print(registration.label())
-            if args.action == "resume":
+            if not getattr(args, "json", False):
+                print(registration.label())
+            if args.action == "schedule":
+                explore(run, output="json" if args.json else "text", completed=registration.phase == "完成")
+            elif args.action == "resume":
                 explore(run, resume=True, game=registration.game, build=registration.build)
             else:
                 progress(run, registration)

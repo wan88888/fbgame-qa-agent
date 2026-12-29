@@ -12,6 +12,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+import review_schedule as scheduling
 import review_state as state
 from build_repair_pack import (
     MIME,
@@ -265,6 +266,7 @@ def model(root, baseline=None):
         cases=entries,
         images=gallery.images,
         links=links,
+        timeline=scheduling.timeline(root, info.task),
         **extra,
     )
 
