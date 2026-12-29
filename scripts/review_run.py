@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import review_state as state
 from build_repair_pack import BUG, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows, slug
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -341,17 +342,23 @@ def next_step(signals, groups, methods):
     """Choose one actionable gap. Nothing here is permission to operate the player."""
     available = {code for code, _, _, _ in signals}
     goals = (
+        ("结果未知", "停止输入，先核实原操作和当前页面，重新定位前不得重放"),
         ("一次性", "先留初值和触发条件，再核对最终读数与下一步"),
+        ("收支不符", "对照相邻读数和原始证据，排除其他收支与显示延迟，勿重复扣发"),
+        ("收支缺基数", "查原证据补同一操作前的读数，不从未知值推算"),
         ("待复核", "核对异常前提与正常对照，排除干扰后再判定"),
         ("失败待核对归因或关联", "先看原证据，核实异常与缺陷编号"),
         ("PASS 待补实际结果或证据", "回查实际结果与证据，缺样本时保留缺口"),
+        ("路径缺证", "先查原路径结果与 TC 证据，未核实前不重复操作"),
+        ("回访条件已到", "核实入口是否已开放，确认后更新标签并验证实际效果"),
         ("可回访", "确认条件已满足，复走原停点并核对后续操作"),
+        ("待测路径", "核对当前起点和条件，优先补未验证分支，勿重放旧操作"),
         ("未见可判定用例", "先验证正常路径和可观察结果，再只改变一个条件"),
         ("核对同行是否已有正常对照", "复用有依据的正常样本，核对唯一变化"),
         ("检查是否还需边界或冲突对照", "核实是否有未覆盖的边界或跨入口冲突"),
     )
     for reason, goal in goals:
-        pending = [c for c in groups[reason] if c.startswith("TC-") or c in available]
+        pending = [c for c in groups[reason] if c.startswith(("TC-", "S-")) or c in available or reason == "回访条件已到"]
         if not pending:
             continue
         method = next((m for m in methods if m["context"] in pending), None)
@@ -366,6 +373,9 @@ def plan(signals, groups, label):
     import review_strategy as strategy
 
     methods = []
+    if groups["结果未知"]:
+        print("建议下一步 ·", next_step(signals, groups, methods))
+        return
     try:
         entries = memory.catalog()
         default = memory.ranked(entries, signals, 5)
@@ -382,13 +392,16 @@ def plan(signals, groups, label):
         memory.display(methods)
 
 
-def explore(run):
+def explore(run, *, resume=False, game=None, build=None):
     """Keep first-round exploration blind. Only regressions use the registered baseline."""
     task = fields(read(run, "TestTask.md"))
     mode = task.get("测试类型")
     check(mode in ("完整提审", "专项回归"), "请核对测试类型")
     groups = defaultdict(list)
-    cases = case_rows(read(run, "TestCases.md"))
+    case_text = read(run, "TestCases.md")
+    cases = case_rows(case_text)
+    if resume:
+        state.resume(run, task, case_text, game, build)
     for code, row in cases.items():
         status = row[7]
         if status == "PASS" and not has_pass_record(row):
@@ -410,6 +423,9 @@ def explore(run):
         return
 
     signals = feature_gaps(run, cases, groups)
+    snapshot = state.reconstruct(run, task, cases, case_text, read(run, "FeatureList.md"))
+    state.show(snapshot)
+    state.apply(snapshot, signals, groups)
     print("本轮探索线索 · 仅列编号，结合当前画面判断，不能据此放行")
     for label in ("一次性", "待复核", "失败待核对归因或关联", "可回访", "未见可判定用例",
                   "PASS 待补实际结果或证据", "NOT TESTED", "检查是否还需边界或冲突对照",
@@ -501,7 +517,8 @@ def team_rows(text, mode):
 
 
 def summary(run):
-    mode = fields(read(run, "TestTask.md")).get("测试类型")
+    task = fields(read(run, "TestTask.md"))
+    mode = task.get("测试类型")
     check(mode in ("完整提审", "专项回归"), "请核对测试类型")
     cases, team, history = {}, {}, set()
     origins, executed = Counter(), Counter()
@@ -537,6 +554,8 @@ def summary(run):
         print("现场探索无可判定结果，请核实风险组合或说明未验原因")
     counts("T", team)
     print("未引用 H，按本轮范围确认适用性，引用不代表通过", sorted(valid_h - history))
+    if mode == "完整提审":
+        state.show(state.reconstruct(run, task, case_rows(text), text, read(run, "FeatureList.md")))
     sampling_summary(run)
     evidence = run / "Evidence"
     check(evidence.is_dir(), "缺少 Evidence 目录")
@@ -559,10 +578,32 @@ def main():
     experiment.add_argument("--trial", dest="arm", action="store_const", const="试用", help="排序试验的独立试用首轮")
     commands.add_parser("summary", help="只读计数").add_argument("run", type=Path)
     commands.add_parser("explore", help="只读本轮探索缺口").add_argument("run", type=Path)
+    graph = commands.add_parser("state", help="只读重建本轮状态、路径和资源变化")
+    graph.add_argument("run", type=Path)
+    output = graph.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true")
+    output.add_argument("--mermaid", action="store_true", help="仅输出实见页面及跳转图")
+    resume = commands.add_parser("resume", help="核实原轮登记并列出续测停点，不取得账号名额")
+    resume.add_argument("run", type=Path)
+    resume.add_argument("--game")
+    resume.add_argument("--build")
     args = parser.parse_args()
     try:
         if args.action == "start":
             create(args)
+        elif args.action == "state":
+            task = fields(read(args.run, "TestTask.md"))
+            check(task.get("测试类型") == "完整提审", "状态图仅用于完整首轮，专项回归按原编号核实")
+            text = read(args.run, "TestCases.md")
+            snapshot = state.reconstruct(args.run, task, case_rows(text), text, read(args.run, "FeatureList.md"))
+            if args.json:
+                print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+            elif args.mermaid:
+                state.mermaid(snapshot)
+            else:
+                state.show(snapshot, graph=True)
+        elif args.action == "resume":
+            explore(args.run, resume=True, game=args.game, build=args.build)
         elif args.action == "explore":
             explore(args.run)
         else:

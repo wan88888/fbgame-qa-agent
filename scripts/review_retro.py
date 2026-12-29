@@ -12,6 +12,7 @@ from pathlib import Path
 
 import review_memory as memory
 import review_strategy as strategy
+import review_state as state
 from build_repair_pack import STATES as OUTCOMES, check, compare, fields, load_run, need, read
 from check_team_checks import verify
 from review_evaluation import evaluation_context
@@ -67,6 +68,10 @@ def coverage(info, cases, entries):
         history = {h for row in cases.values() for h in re.findall(r"(?<![A-Za-z0-9])H\d+\b", row[2])}
         groups["未引用，仅核实适用性"].extend(f"H{i:02}" for i in range(1, 14) if f"H{i:02}" not in history)
         signals = feature_gaps(info.root, cases, groups)
+        snapshot = state.reconstruct(info.root, info.task, cases, read(info.root, "TestCases.md"),
+                                     read(info.root, "FeatureList.md"))
+        lines.append(state.overview(snapshot))
+        state.apply(snapshot, signals, groups)
         candidates = [s for s in signals if s[2] > 0]
         for item in memory.ranked(entries, candidates, 3):
             lines.append(f"可补对照 {item['context']} · {item['id']}（未计实测）"

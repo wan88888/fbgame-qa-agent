@@ -12,7 +12,7 @@ export async function project(t) {
   const module=pathToFileURL(script).href
   const api=await import(module)
   const runs=['A','B','C'].map(id=>{
-    const run=join(dir,'validation','V3.0.0',id,'task')
+    const run=join(dir,'validation','V3.1.0',id,'task')
     mkdirSync(join(run,'Evidence'),{recursive:true})
     writeFileSync(join(run,'TestTask.md'),'fixture')
     return run
