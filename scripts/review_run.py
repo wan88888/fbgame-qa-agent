@@ -162,7 +162,7 @@ def create(args):
         if path.name == "BugList.md" and not first:
             content = content.partition("## 历史缺陷回归")[0].rstrip() + "\n"
         content = re.sub(r"\{\{(.*?)\}\}", lambda m: values.get(m[1].split("，")[0], m[0]), content)
-        files[path.name] = content.replace("](../prompts/", "](../../../../prompts/")
+        files[path.name] = re.sub(r"\]\(\.\./(prompts|scripts)/", r"](../../../../\1/", content)
     check(files.keys() == RECORDS, "请核对七份模板")
     run.mkdir(parents=True, exist_ok=False)
     (run / "Evidence").mkdir()

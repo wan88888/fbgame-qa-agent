@@ -13,7 +13,8 @@ from pathlib import Path
 import review_memory as memory
 from build_repair_pack import STATES as OUTCOMES, check, compare, fields, load_run, need, read
 from check_team_checks import verify
-from review_feedback import assessment
+from review_evaluation import evaluation_context
+from review_feedback import evaluate
 from review_run import ROOT, STATES, case_rows, feature_gaps, fixed_case_gaps, team_rows
 
 START, END = "<!-- auto-review:start -->", "<!-- auto-review:end -->"
@@ -160,19 +161,24 @@ def review(run, *, feedback=False, baseline=None):
     cases = case_rows(case_text)
     check(cases, "请至少记录入口用例和停点")
     findings, followup = [], []
+    entries = memory.catalog() if full else {}
     if full:
         progress = fields(text.partition("## 首轮缺陷对照")[2].partition("\n## ")[0]).get("对照进度")
         if feedback:
             check(progress in ("部分", "完整"), "缺少已定稿的人工对照")
-            report, findings, missed = assessment(info.root)
-            followup = ["**人工二次复盘**", *report.splitlines()]
+            result = evaluate(info.root)
+            version, group, pair = evaluation_context(info, result, entries)
+            findings, missed = result.findings, result.missed
+            followup = ["**人工二次复盘**", *result.report.splitlines()]
+            if progress == "完整":
+                followup.insert(1, f"**首轮自我评估** · {version} · 分组 {group} · 配对 {pair}"
+                                f" · 已标同类 {len(result.classes)} 项")
             followup.extend(f"{reason} {n} 项。{ACTIONS[reason]}" for reason, n in missed.items())
         else:
             check(progress == "待人工对照" and "**人工二次复盘**" not in prior,
                   "已登记对照或进度异常，请核实后以 --feedback 重算，避免覆盖人工结论")
             followup = ["待人工对照，检出率未知。"]
 
-    entries = memory.catalog() if full else {}
     phase = "完成" if done else "阶段性"
     lines = [f"**{info.mode} · {phase}** · 原结论 {info.result} · 新增缺陷 {len(info.issues)}"]
     lines += coverage(info, cases, entries)
