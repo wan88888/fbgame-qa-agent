@@ -1,4 +1,4 @@
-// V2.3.3: one local project is one shared Facebook account. No browser access.
+// V2.4.0: one local project is one shared Facebook account. No browser access.
 import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
@@ -6,7 +6,7 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, lstatSync, realpathSync } from 'node:fs'
 
-export const version = 'V2.3.3'
+export const version = 'V2.4.0'
 const validation = fileURLToPath(new URL('../validation/', import.meta.url))
 const dir = join(validation, '.tab-sessions')
 const digest = value => createHash('sha256').update(value).digest('hex')

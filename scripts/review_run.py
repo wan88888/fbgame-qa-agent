@@ -261,6 +261,10 @@ def regression_progress(run, task, cases):
                 print("修复结论待核对关联用例", code, "、".join(gaps))
     for code in entries.keys() - first.issues.keys():
         print("非首轮原编号", code)
+    from review_memory import suggest
+    # Use only the registered defects, never an unrestricted full-game feature scan.
+    suggest([(code, item["title"] + " " + item["data"].get("模块", ""), 0, set())
+             for code, item in first.issues.items()])
 
 
 def explore(run):
@@ -298,6 +302,8 @@ def explore(run):
         for feature in re.findall(r"(?<![A-Za-z0-9])F-\d+(?![A-Za-z0-9])", row[2]):
             links[feature].add(tc)
     features = set()
+    from review_memory import TAG, suggest
+    signals = []
     for row in rows(read(run, "FeatureList.md")):
         if not row or not re.fullmatch(r"F-\d+", row[0]):
             continue
@@ -315,8 +321,14 @@ def explore(run):
         if code in groups["待解锁"] or code in groups["受阻"]:
             continue
         done = [cases[tc] for tc in sorted(linked & cases.keys()) if cases[tc][7] in ("PASS", "FAIL")]
+        unavailable = linked and all(tc in cases and cases[tc][7] == "N/A" for tc in linked)
+        if not unavailable and not any(marker in row[5] for marker in ("仅历史", "仅由历史", "【历史】")):
+            priority = 2 if code in groups["一次性"] else int(not done or code in groups["可回访"])
+            used = {tag for case in done if case[7] == "FAIL" or has_pass_record(case)
+                    for tag in TAG.findall(case[2])}
+            signals.append((code, " ".join(row[1:3]), priority, used))
         if not done:
-            if not linked or not all(tc in cases and cases[tc][7] == "N/A" for tc in linked):
+            if not unavailable:
                 groups["未见可判定用例"].append(code)
         elif not any(case[1] in ("现场", "专项") for case in done):
             groups["检查是否还需边界或冲突对照"].append(code)
@@ -334,6 +346,7 @@ def explore(run):
                   "核对同行是否已有正常对照",
                   "待解锁", "受阻", "BLOCKED", "关联 TC 缺失", "功能清单缺编号"):
         show(label)
+    suggest(signals)
 
 
 def sampling_summary(run):

@@ -27,7 +27,8 @@ def ids(cell, seen, label):
     return True
 
 
-def feedback(run):
+def assess(run):
+    """Return the report and the same validated, deduplicated AI verdict groups."""
     task = fields(read(run, "TestTask.md"))
     check(task.get("测试类型") == "完整提审", "仅核算完整首轮，旧格式需人工对照")
     text = read(run, "PromptValidation.md")
@@ -35,11 +36,12 @@ def feedback(run):
     meta = fields(section)
     progress = meta.get("对照进度")
     if progress == "待人工对照":
-        return "待人工对照，检出率未知"
+        return "待人工对照，检出率未知", []
     check(progress in ("部分", "完整"), "缺少对照进度或本轮未使用 V2 对照表")
     issues, regression = parse_bugs(read(run, "BugList.md"))
     check(not regression, "专项回归不能混算")
     ai, qa, tally = set(), set(), Counter()
+    findings = []
     for row in table_rows(section, "AI 编号", 7):
         a, q, verdict, level, reason, dev, evidence = row
         own, human = ids(a, ai, "AI"), ids(q, qa, "QA")
@@ -54,6 +56,7 @@ def feedback(run):
         tally[verdict] += 1
         if own:
             tally["AI" + verdict] += 1
+            findings.append(({code.strip() for code in a.split("、")}, verdict))
         if missed:
             tally[reason] += 1
         if verdict == "有效":
@@ -89,7 +92,11 @@ def feedback(run):
     else:
         out.append("对照未完成，暂不计算整体检出率、功能覆盖率及每小时有效 BUG")
     out.append("已确认漏报 · " + " · ".join(f"{k} {tally[k]}" for k in REASONS))
-    return "\n".join(out)
+    return "\n".join(out), findings
+
+
+def feedback(run):
+    return assess(run)[0]
 
 
 if __name__ == "__main__":
