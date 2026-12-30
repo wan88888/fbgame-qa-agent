@@ -63,8 +63,9 @@
 
 | 用途 | 入口 |
 |---|---|
-| 核对官方条款与常见拒审原因 | [审核依据](references/FacebookReviewGuidelines.md) |
+| 核对官方条款与常见拒审原因 | [审核依据](references/policies/FacebookReviewGuidelines.md) |
 | 查找玩家页测试场景与团队历史检查项 | [测试清单](references/GameTestingChecklist.md) |
 | 新游戏如何安排首次操作、关卡抽样和阻塞后的补测 | [新游戏首轮实测经验](references/GameTestingChecklist.md#新游戏首轮实测经验) |
 | 查看匿名运行统计、人工反馈和待验证的规范改进 | [验证汇总](validation/ValidationSummary.md) |
+| 查找脚本实现、模板与测试位置 | [核心目录与兼容入口](docs/maintenance/README.md#核心目录与兼容入口) |
 | 查看规范基线和仓库变更 | [变更记录](CHANGELOG.md) |

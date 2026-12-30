@@ -11,6 +11,24 @@
 
 “检查测试环境”继续使用 [doctor](../../scripts/Tasks.md#指令分流)，只判断开测所需的本机环境。“回归测试验收缺陷清单”仍在指定游戏的玩家入口按原 BUG 编号执行。
 
+## 核心目录与兼容入口
+
+原有自然语言指令和命令行参数保持不变。以 `python3 -B scripts/review_run.py start …` 为例，命令从原位置进入，由 [测试模块](../../scripts/testing/review_run.py) 分发到 [登记](../../scripts/testing/registration.py) 和 [环境检查](../../scripts/testing/preflight.py)。修改业务逻辑时编辑下表中的实现。跨模块复用代码时直接导入对应模块。
+
+| 工作内容 | 维护位置 |
+|---|---|
+| 开测、续测、任务、状态与进度 | [testing](../../scripts/testing/) 中的 [记录解析](../../scripts/testing/records.py) 和 [用例校验](../../scripts/testing/cases.py) 同时供报告使用 |
+| 调度与恢复 | [scheduling](../../scripts/scheduling/)，账号与标签协调沿用 [tab_leases.mjs](../../scripts/tab_leases.mjs) |
+| 经验、试验与回退 | [memory](../../scripts/memory/) 和 [通用场景](../../references/exploration/) |
+| 研发修复包、测试总览、复盘和评估 | [reporting](../../scripts/reporting/)，两种离线报告共用[截图校验](../../scripts/reporting/evidence.py) |
+| 自检包、周报与同步基线 | [prebuild](../../scripts/prebuild/)，研发共享源码仍在 [skills/fb-prebuild](../../skills/fb-prebuild/) |
+| 健康检查、回归与必检项保护 | [maintenance](../../scripts/maintenance/) |
+| 归档与报告模板 | [七份记录](../../templates/testing/) 和 [三份 HTML](../../templates/reports/)，由 [paths.py](../../scripts/paths.py) 定位 |
+| 测试依据 | [团队清单](../../references/GameTestingChecklist.md)、[阶段验收和盲测记录](../../references/checklists/)、[审核政策](../../references/policies/)、[拒审案例](../../references/rejection/) |
+| 离线测试 | [tests](../../tests/) 下按 testing、reporting、prebuild、maintenance 分组。Node 测试入口保留在原位置，共用辅助文件在 [fixtures](../../tests/fixtures/) |
+
+新轮次仍写入 `validation/<Prompt版本>/<游戏目录>/<运行编号>-<机器标识>/`。历史记录原地读取。已发布规范与受保护清单引用的 [ReviewChecklist](../../templates/ReviewChecklist.md)、[TestCases](../../templates/TestCases.md) 和 [审核规则](../../references/FacebookReviewGuidelines.md) 旧路径只负责导航，正文只维护一份。
+
 ## 健康检查的范围
 
 - 检查核心目录、七份模板、Skill、主规范与归档、协调模块版本，以及 [T01–T15 和 H01–H13](../../scripts/check_team_checks.py) 和 [通用经验索引](../../scripts/ExperienceMemory.md)。

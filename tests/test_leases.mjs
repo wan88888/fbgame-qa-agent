@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { project, start, tab } from './lease_fixture.mjs'
+import { project, start, tab } from './fixtures/lease_fixture.mjs'
 
 const purchase={authorized:true,testOnly:true,consumable:true,repeatable:true,adNeutral:true}
 const quote={cancellable:true}

@@ -2,6 +2,8 @@
 
 ## V3.4.0（2026-12-29）
 
+- 2026-12-30 [核心目录模块化](docs/maintenance/README.md#核心目录与兼容入口)。按职责拆分 QA 实现、记录与报告模板、参考资料和自动化测试。保留原命令、历史归档、团队校验基准和研发共享目录。增加跨目录调用、测试发现与首轮和回归记录链接校验。
+
 - 2026-12-30 [仓库维护](docs/maintenance/README.md)增加健康检查、完整本地回归与分组汇总。按玩家页测试、研发自检和仓库维护整理文档入口，补充本地文件忽略规则。保留现有工作流、模板、归档位置和版本。
 
 - 2026-12-30 [FB-Prebuild V1.7](skills/fb-prebuild/SKILL.md) 与研发目录对齐。保留 QA 独立入口、原脚本命令、分发包格式和玩家页工作流，双向同步按同名相对路径比对。
@@ -76,7 +78,7 @@
 
 - 从研发通用 Checklist V1.3 提炼[玩家可见的场景](references/exploration/README.md#按玩家信号选场景)。按机制选读，优先复用同局、同条件的对照，D 编号仅用于追溯。首轮不看本游戏研发自检明细。
 - 增加[页面切换与恢复](references/exploration/lifecycle.md)和[限次与冷却](references/exploration/limits.md)。检查旧状态影响新局、同一动作多次响应、跨入口差异和满额与冷却同时生效。保留 T01–T15、H01–H13 的独立判据及原放行要求。
-- 区分可见错误、归因待核、外部证据缺失和体验建议。首轮与人工二测定稿后才做[研发与玩家页双向复盘](references/StageAcceptance.md#研发与玩家页双向复盘)，不混入人工对照统计。
+- 区分可见错误、归因待核、外部证据缺失和体验建议。首轮与人工二测定稿后才做[研发与玩家页双向复盘](references/checklists/StageAcceptance.md#研发与玩家页双向复盘)，不混入人工对照统计。
 - 沿用 Computer Use 直接操作、本地排队、等待及刷新规则、七份记录和原修复包流程。未新增浏览器自动化脚本或付费 API。
 - [V2.3.0 规范快照](https://github.com/wan88888/fbgame-qa-agent/blob/a5ab32e21158d6b9777d3b80d59cb622798a8f4f/prompts/archive/ReviewPrompt.V2.3.0.md) 的 SHA-256 为 `9ac22c7495fad7f03f3844a98cbb67d1bca69c9b63cf7384fd0c53ac2c3c1a8e`。
 
@@ -125,12 +127,12 @@
 ## V2.0.0（2026-12-17）
 
 - [首轮主动探索](prompts/ReviewPrompt.md#首轮主动探索)从第一局结合高影响风险做正常对照和现场变化。按[玩法与机制](references/exploration/README.md)选读，保留一次性机会。用末步达标、复活后再次失败和跨入口领奖检查是否记录对照、最终读数与缺证。保留时限、刷新、推关、T01–T15、H01–H13、放行和修复包流程。[上一版 rc.13](https://github.com/wan88888/fbgame-qa-agent/blob/b8b3aafe4bbcd19ebe897ea55c8169277a5cc207/prompts/archive/ReviewPrompt.V1.1.0-rc.13.md)
-- [登记与计数](scripts/README.md#开测登记)复用最初读钟值、七份模板和首轮来源。[用例表](templates/TestCases.md)改为每个判定一行，记录来源。用首轮、短时限、回归、缺行和重复编号复验，检查脚本不改原记录，首轮和回归包仍能生成。
-- [人工缺陷对照](references/StageAcceptance.md#首轮缺陷对照)增加漏报归因、有效率、检出率与效率核算。用部分反馈、条件不同、零缺陷和多个编号同义的样本复验。实际提升幅度待独立对照。
+- [登记与计数](scripts/README.md#开测登记)复用最初读钟值、七份模板和首轮来源。[用例表](templates/testing/TestCases.md)改为每个判定一行，记录来源。用首轮、短时限、回归、缺行和重复编号复验，检查脚本不改原记录，首轮和回归包仍能生成。
+- [人工缺陷对照](references/checklists/StageAcceptance.md#首轮缺陷对照)增加漏报归因、有效率、检出率与效率核算。用部分反馈、条件不同、零缺陷和多个编号同义的样本复验。实际提升幅度待独立对照。
 
 ## V1.1.0-rc.13 候选版（2026-12-17）
 
-- 固定[团队提审前必检清单](references/GameTestingChecklist.md#团队提审前必检清单) T01–T15。完整首轮逐项取证，[检查表](templates/ReviewChecklist.md)与[报告](templates/TestReport.md)单列结果，按规范 §10 判定。历史 H 编号继续可查，相同场景共用 TC。复验时对照无排行榜、缺少 iOS 真机、已确认无广告领道具冷却三种情况，分别记录有据 N/A、BLOCKED、FAIL，检查阶段性报告也有 15 项。[上一版 rc.12](https://github.com/wan88888/fbgame-qa-agent/blob/19dbfdcc311150fa28ae6f761162f6a997768d2d/prompts/archive/ReviewPrompt.V1.1.0-rc.12.md)
+- 固定[团队提审前必检清单](references/GameTestingChecklist.md#团队提审前必检清单) T01–T15。完整首轮逐项取证，[检查表](templates/testing/ReviewChecklist.md)与[报告](templates/testing/TestReport.md)单列结果，按规范 §10 判定。历史 H 编号继续可查，相同场景共用 TC。复验时对照无排行榜、缺少 iOS 真机、已确认无广告领道具冷却三种情况，分别记录有据 N/A、BLOCKED、FAIL，检查阶段性报告也有 15 项。[上一版 rc.12](https://github.com/wan88888/fbgame-qa-agent/blob/19dbfdcc311150fa28ae6f761162f6a997768d2d/prompts/archive/ReviewPrompt.V1.1.0-rc.12.md)
 - [复盘保护规则](prompts/ValidationSummarySession.md#团队必检项保护规则)要求总结、汇总及精简前后核对必检项。用已有经验和冲突案例复验，检查原文、编号、逐项记录和放行条件保持不变，新增方法只记录一次。
 
 ## V1.1.0-rc.12 候选版（2026-12-17）
@@ -153,9 +155,9 @@
 
 ## V1.1.0-rc.8 候选版（2026-12-16）
 
-- [规范 §6](prompts/ReviewPrompt.md#6-执行与取证)和[测试用例](templates/TestCases.md)分开记录输入、可见反馈及业务结果。复验时用单帧缺少短时提示、同笔奖励混有其他收支的场景，确认结论只覆盖可证实的结果。上一版 V1.1.0-rc.7 尚未提交，已在本地复盘来源目录留存原文并核对哈希。
+- [规范 §6](prompts/ReviewPrompt.md#6-执行与取证)和[测试用例](templates/testing/TestCases.md)分开记录输入、可见反馈及业务结果。复验时用单帧缺少短时提示、同笔奖励混有其他收支的场景，确认结论只覆盖可证实的结果。上一版 V1.1.0-rc.7 尚未提交，已在本地复盘来源目录留存原文并核对哈希。
 - [首轮清单](references/GameTestingChecklist.md#新游戏首轮实测经验)补充权益切换、恢复购买、同币种抽奖、多条件领奖和配对。复验时对照购买前后可用入口、有效订单与本地权益，逐笔核对抽奖收支，比较差一项与全部达标后的领取状态，并分别验证重复选择和正常配对。
-- [报告人工复核栏](templates/TestReport.md#人工复核)区分覆盖遗漏、判定缺证和环境限制。用跨设备反馈和同构建记录分别核对适用范围及人工编号，避免用其他构建的修复回填首轮。
+- [报告人工复核栏](templates/testing/TestReport.md#人工复核)区分覆盖遗漏、判定缺证和环境限制。用跨设备反馈和同构建记录分别核对适用范围及人工编号，避免用其他构建的修复回填首轮。
 
 ## V1.1.0-rc.7 候选版（2026-12-16）
 
@@ -206,7 +208,7 @@
 
 - 2026-12-19 [研发自检 V1.4](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#高频问题专项必检) 与[报告模板](skills/fb-prebuild/FB-Prebuild/PrebuildReport.template.md)新增 F01–F18 高频专项。F17 禁止包名及游戏名含半角和全角感叹号，F18 对照包名、启动页、加载页、首页等全部名称。复用 D02 证据，用同名含感叹号、大小写和空格差异验证两个独立判断。已有有效限次、频控、恢复购买和音乐暂停逻辑保留，建议值仅用于机制缺失时。同账号多端同步独立验收。全量查玩家可见版本号、游戏自绘 Toast 和含订阅项的页面。固定检查和放行要求不变。复用 D 步骤，分别核对跨端末次领取与超限、两轮插页、广告与暂停交错、商品不可售提示及恢复权益。复验专项逐号关联、例外记录与缺口交接。
 - 2026-12-19 [研发自检 V1.3](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 将首包检查提前到首次上传之前。新增工程识别、公共模块、Cocos Creator 专项、组合用例、修改边界、首包判定与每周效率复盘，修正研发清单 T15 的重复字样。保留原逐号记录和 QA 放行标准。[只读 ZIP 检查](scripts/README.md#首个游戏上传包检查)核验入口、配置、完整性和已测目录差异。用 `python3 -B tests/test_game_zip.py` 复验正常、错包和待核场景。实际节省工时、首包免返工率和源码修复效果待真实项目验证。
-- 2026-12-19 [研发打包前自检清单 V1.2](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 按 [Meta 发布清单](references/FacebookReviewGuidelines.md#官方发布前检查表)逐项登记 L1–L6，补齐 30 项的阶段、责任方、AI 检查和人工证据。复验首次送审待审批、无内购、缺移动浏览器实测和发布包残留调试日志，核对状态归属及同构建证据复用。
+- 2026-12-19 [研发打包前自检清单 V1.2](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 按 [Meta 发布清单](references/policies/FacebookReviewGuidelines.md#官方发布前检查表)逐项登记 L1–L6，补齐 30 项的阶段、责任方、AI 检查和人工证据。复验首次送审待审批、无内购、缺移动浏览器实测和发布包残留调试日志，核对状态归属及同构建证据复用。
 - 2026-12-19 [研发打包前自检清单 V1.1](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 与 [README 入口](README.md#研发打包前自检)。固定逐号登记 T01–T15、H01–H13，把人工 BugList 同类场景合入原 D01–D30。补充异常结算后奖杯、解锁承诺、平台弹窗、自动提示、资源和运营核验。复验无填充时引用同一份证据分别判定 T06、H07，核对 H06 的道具使用次数、广告展示频率与 T14、T15 独立记录。玩家端规范及放行要求不变，源码修复效果待项目试跑。
 - 2026-12-17 补强[历史拒审检查](references/GameTestingChecklist.md#团队历史回归检查)。复验 H01 同名但含感叹号、H03 结算卡死后重启核对奖杯和成绩、H06 洗牌与提示限用及普通广告与插屏展示频率、H11 输入前的分享草稿来源。首轮按功能关联 H 编号，复用已有用例。
 - 2026-12-17 将 H01–H13 纳入[复盘保护](prompts/ValidationSummarySession.md#团队必检项保护规则)。改前和交付前校验两组原文、编号与必检模板。用副本删掉 H06 的一个分支、弱化 H11 判据或新增保护区外的方法，确认[校验脚本](scripts/check_team_checks.py)能识别前两种改动并允许后一种。

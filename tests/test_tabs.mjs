@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import {project,start,tab} from './lease_fixture.mjs'
+import {project,start,tab} from './fixtures/lease_fixture.mjs'
 
 test('canonical run binding, no per-tab account or clock overrides',async t=>{
   const {dir,version,queueGame,runs:[run]}=await project(t)

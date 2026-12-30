@@ -10,7 +10,7 @@ python3 scripts/build_repair_pack.py "<本轮运行目录>" --delivery
 
 单独生成或重新生成修复包时运行 `python3 scripts/build_repair_pack.py "<本轮运行目录>"`。省略 `--delivery` 仍按默认精简策略打包，不读写复盘和经验统计。
 
-需要 Python 3.9 或更高版本。有截图时优先用 Pillow 解码，也支持 ImageMagick 7 的 `magick` 或 macOS 自带的 `sips`。脚本与同目录的 `repair_pack.html` 一起使用，不需要额外服务。
+需要 Python 3.9 或更高版本。有截图时优先用 Pillow 解码，也支持 ImageMagick 7 的 `magick` 或 macOS 自带的 `sips`。脚本从[报告模板目录](../templates/reports/repair_pack.html)读取 HTML，不需要额外服务。
 
 ## 仓库维护
 
@@ -26,7 +26,7 @@ python3 scripts/build_repair_pack.py "<本轮运行目录>" --delivery
 
 ## 记录格式
 
-使用项目内的[任务登记](../templates/TestTask.md)、[缺陷清单](../templates/BugList.md)和[测试报告](../templates/TestReport.md)。三份记录使用同一游戏名和运行编号，保留表头、字段名和自动回填标记。表格一行一项，单元格内的竖线写成 `\|`。
+使用项目内的[任务登记](../templates/testing/TestTask.md)、[缺陷清单](../templates/testing/BugList.md)和[测试报告](../templates/testing/TestReport.md)。三份记录使用同一游戏名和运行编号，保留表头、字段名和自动回填标记。表格一行一项，单元格内的竖线写成 `\|`。
 
 1. **任务登记** 在“测试类型”填“完整提审”或“专项回归”。回归在“首轮目录”填原始运行目录的绝对路径或相对本轮目录的路径，同时填写首轮运行编号和原构建。首轮源目录只读。手动核验时可用 `--baseline "<首轮运行目录>"` 显式指定来源。
 2. **缺陷清单** 新增项沿用 `## BUG-01 · 标题` 和字段表。无新增时删除示例项，单独写一行“本轮零新增”。专项回归在“历史缺陷回归”七列表内每个原编号一行，首列以原编号和原级别开头，结论只填“已验证修复”“仍复现”“本轮未复现”“阻塞”之一，依据列写验证范围、停点或下一步。新增编号不能与原编号重叠。
@@ -123,7 +123,7 @@ python3 -B scripts/review_run.py explore "<本轮运行目录>"
 python3 -B scripts/review_run.py summary "<本轮运行目录>"
 ```
 
-按 [V2 用例表](../templates/TestCases.md) 填写，单行示例仅演示格式。
+按 [V2 用例表](../templates/testing/TestCases.md) 填写，单行示例仅演示格式。
 
 ```text
 | TC-08 | 现场 | F-03 T07 H03 TC-05 | 同任务首胜后重玩，环境同 TestTask | 从结算页重玩该关 | 说明为首胜加 20，怀疑重玩多发 | 余额 100→100，无其他收支，下一关可点 | PASS | [重玩后](Evidence/repeat.png)，基数见 TC-05 |
@@ -133,7 +133,7 @@ python3 -B scripts/review_run.py summary "<本轮运行目录>"
 
 ## 自动复盘
 
-首轮、回归和同轮补测均由 Codex 使用本页开头的交付命令。TestReport 的“报告进度”以“完成”或“阶段性”开头，后接标点和说明。打包校验成功并回填报告后，脚本自动更新 [PromptValidation](../templates/PromptValidation.md) 的 `auto-review:start` 与 `auto-review:end` 之间的内容。复盘不进入研发 ZIP，不改变测试结论，不操作游戏，不启动后台监控。
+首轮、回归和同轮补测均由 Codex 使用本页开头的交付命令。TestReport 的“报告进度”以“完成”或“阶段性”开头，后接标点和说明。打包校验成功并回填报告后，脚本自动更新 [PromptValidation](../templates/testing/PromptValidation.md) 的 `auto-review:start` 与 `auto-review:end` 之间的内容。复盘不进入研发 ZIP，不改变测试结论，不操作游戏，不启动后台监控。
 
 | 时机 | 核对内容 | 首轮经验统计 |
 |---|---|---|
@@ -144,7 +144,7 @@ python3 -B scripts/review_run.py summary "<本轮运行目录>"
 
 Codex 对照原 TC、判定依据和证据核实提示。遇到一次性机会、入口遗漏或缺少正常对照，注明下次的触发时机、唯一变化和可判定结果。已覆盖时引用已有 EXP，不追认未标记的方法。只在自动区外的“复核与改进”记录有证据的经验、误判边界或缺口，按编号合并。同轮补测核对已解决项。账号保护、停止条件和放行标准始终优先。
 
-双方独立定稿后，收到人工二测结果或更正，Codex 先定位唯一首轮，再按[对照标准](../references/StageAcceptance.md#首轮缺陷对照)追加人工复核依据，更新 PromptValidation 的“首轮缺陷对照”。有部分反馈填“部分”，全部列齐且无待核才填“完整”。自动执行以下命令，无需用户再发指令。
+双方独立定稿后，收到人工二测结果或更正，Codex 先定位唯一首轮，再按[对照标准](../references/checklists/StageAcceptance.md#首轮缺陷对照)追加人工复核依据，更新 PromptValidation 的“首轮缺陷对照”。有部分反馈填“部分”，全部列齐且无待核才填“完整”。自动执行以下命令，无需用户再发指令。
 
 ```bash
 python3 -B scripts/review_retro.py "<首轮运行目录>" --feedback
@@ -160,11 +160,11 @@ python3 -B scripts/review_retro.py "<首轮运行目录>" --feedback
 python3 -B scripts/review_feedback.py "<首轮运行目录>"
 ```
 
-仅在双方定稿后按[首轮质量对照](../references/StageAcceptance.md#首轮缺陷对照)填入 PromptValidation。支持当前版对照表和兼容的旧首轮记录。脚本不会读取外部人工清单或修改记录。只在本地核算，不对不完整反馈推算整体检出率。
+仅在双方定稿后按[首轮质量对照](../references/checklists/StageAcceptance.md#首轮缺陷对照)填入 PromptValidation。支持当前版对照表和兼容的旧首轮记录。脚本不会读取外部人工清单或修改记录。只在本地核算，不对不完整反馈推算整体检出率。
 
 ## 首轮自我评估
 
-双方独立定稿后，Codex 在 [PromptValidation](../templates/PromptValidation.md#首轮缺陷对照) 登记人工对照并照常运行 `review_retro.py --feedback`。完整对照自动写回本轮评估，部分反馈只复核已确认项。反馈有变化就重算原轮。首轮实测期间禁止读取跨轮评估。独立打包、专项回归和研发自检均不触发评估。
+双方独立定稿后，Codex 在 [PromptValidation](../templates/testing/PromptValidation.md#首轮缺陷对照) 登记人工对照并照常运行 `review_retro.py --feedback`。完整对照自动写回本轮评估，部分反馈只复核已确认项。反馈有变化就重算原轮。首轮实测期间禁止读取跨轮评估。独立打包、专项回归和研发自检均不触发评估。
 
 用户发送 **查看自我评估** 时，由 Codex 在项目根目录运行下列第一条命令。指定样本时先按匿名编号唯一定位，改用第二条命令，只传对应目录。指定版本对比时添加 `--compare 旧版 新版`。可加 `--json` 取得结构化结果。命令只读原始记录，不依赖经验统计库，不生成外发文件。
 
@@ -177,7 +177,7 @@ python3 -B scripts/review_evaluation.py --all --compare V2.5.0 V2.6.0 --json
 ### 登记可比条件
 
 - **评估分组**由 Codex 对照证据填写。环境选用 `桌面真实`、`移动真实`、`桌面模拟` 或 `移动模拟`，加短横线和 2–4 位组号，如 `桌面真实-01`。相同环境下，模型、时限、权益、初始进度及可验证范围可比才复用组号。分组依据留在本轮人工复核栏，未知留 `-`。未分组的轮次单列。只有同版本、同组、同一策略登记的完整对照合并分子和分母。版本差值只纳入默认排序轮次，策略试验另按[策略验证](Strategy.md#如何验证)处理。
-- **版本配对**按[比较版本](../references/StageAcceptance.md#比较版本)核实独立性、同游戏、同构建、等价条件和相同的有效问题清单后，给两轮填同一编号，如 `PAIR-001`，数字为 3–6 位。无配对填 `-`。同组同号每版只允许一轮。脚本另查游戏、已知构建、时限、有效问题总数和严重项总数。数量相同仍需人工核实实际清单。按配对样本重算差值，新版减旧版，比例差用百分点，用时只比较双方都有计时的配对。无可比对照不算差值，有限样本只列观察。
+- **版本配对**按[比较版本](../references/checklists/StageAcceptance.md#比较版本)核实独立性、同游戏、同构建、等价条件和相同的有效问题清单后，给两轮填同一编号，如 `PAIR-001`，数字为 3–6 位。无配对填 `-`。同组同号每版只允许一轮。脚本另查游戏、已知构建、时限、有效问题总数和严重项总数。数量相同仍需人工核实实际清单。按配对样本重算差值，新版减旧版，比例差用百分点，用时只比较双方都有计时的配对。无可比对照不算差值，有限样本只列观察。
 - **同类问题**按相同触发条件、异常表现及影响归类。在每条有效问题的末列复核依据后可写一个 `【同类 EXP-012】`。同类问题无论命中或漏测都标，无法确认就不标。此处的 EXP 不计入策略实测或命中。旧版无评估字段时单列，不从描述、标题或推荐倒推标签。
 
 ### 统计口径
@@ -217,7 +217,7 @@ python3 scripts/check_team_checks.py
 
 ## 研发自检工具包与报告
 
-共享实现位于 [skills/fb-prebuild/](../skills/fb-prebuild/)。原 `scripts/` 下的报告生成、音频与 ZIP 检查、资源引用检查命令仍可使用，转发到同一份实现。QA 独立包附加[专属要求](PrebuildStandalone.md)。制作独立周报工具时，随周报脚本和 HTML 一起复制 [prebuild_recheck.py 实现](../skills/fb-prebuild/FB-Prebuild/prebuild_recheck.py)，仓库内的同名兼容入口依赖完整目录。
+共享实现位于 [skills/fb-prebuild/](../skills/fb-prebuild/)。原 `scripts/` 下的报告生成、音频与 ZIP 检查、资源引用检查命令仍可使用，转发到同一份实现。QA 独立包附加[专属要求](PrebuildStandalone.md)。制作独立周报工具时，将 [周报脚本](prebuild/build_prebuild_weekly.py)、[周报模板](../templates/reports/prebuild_weekly.html)、[使用说明](PrebuildWeekly.md) 和 [prebuild_recheck.py 实现](../skills/fb-prebuild/FB-Prebuild/prebuild_recheck.py) 放在同一目录。仓库内的同名兼容入口依赖完整目录。
 
 维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。分发固定目录 `FB-Prebuild/` 下的 11 个文件，含源码及 ZIP 音频检测、静态资源引用检查和历史回归场景。入口附加 QA 独立要求，音频单元测试不随包分发。见[双向同步及文件映射](PrebuildSync.md)。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
 
