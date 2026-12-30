@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- fbgame-qa:dashboard-v1 -->
+<!-- fbgame-qa:dashboard-v2 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>多游戏测试管理看板 · Facebook Games QA</title>
+<title>多游戏测试管理看板 V2.0 · Facebook Games QA</title>
 <style>
 :root{--ink:#172339;--sub:#58677e;--edge:#dfe5ed;--blue:#3657cc;--red:#bd3440;--green:#087762;--amber:#945108;--paper:#fff}
 *{box-sizing:border-box}
@@ -105,14 +105,69 @@ select,input{min-width:0;font-size:13px}#custom input{width:42%}
 tr:not(.detail)>td:last-child{grid-column:span 2}.grid{gap:10px}.detail p{overflow-wrap:anywhere}
 }
 @media print{header,.tabs,#filters,#quick,#custom,#sort,#reset,.link{display:none}main{width:100%}body{background:white}tr,.tile{break-inside:avoid}}
+#switch{display:flex;gap:22px;align-items:center;border-bottom:1px solid #dae1ec;margin-top:16px}
+#switch button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--sub);padding:10px 3px}
+#switch .on{border-bottom-color:var(--blue);color:var(--blue);font-weight:650}
+.version{font-size:12px;letter-spacing:0;vertical-align:middle;margin-left:7px}
+#schedule,#rounds{margin-top:16px}
+#enroll{padding:14px 18px;margin-top:14px;background:#fff;border:1px solid var(--edge);border-radius:12px}
+#enroll summary{font-size:14px;color:var(--blue)}
+#enroll pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;border-radius:8px;padding:12px}
+#enroll p{margin-top:6px}
+#planTabs{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+#planTabs button{padding:5px 11px;font-size:13px;border-radius:20px;min-height:32px}
+#planFilters{margin-top:14px}
+#planQuery{flex:1;min-width:180px}
+#planReset{color:var(--blue)}
+#priority{border:1px solid #ccdaff;background:linear-gradient(109deg,#edf2ff,#f6faff);border-radius:12px;padding:14px 18px;gap:12px;overflow-wrap:anywhere}
+#priority b{color:#274aa8}
+#priority .link{font-weight:650}
+#pipeline{margin:14px 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+#pipeline button{text-align:left;min-height:76px;border-radius:11px;padding:12px;display:grid;gap:4px}
+#pipeline button.on{background:#e9efff;border-color:#90a7ff;color:var(--blue)}
+#pipeline strong{font-size:23px}
+#pipeline small{font-size:12px}
+#planRows td{overflow-wrap:anywhere}
+#planRows td:nth-child(5){max-width:220px}
+#planFoot{padding:13px 20px;border-top:1px solid var(--edge)}
+.history{border-left:2px solid #d1dcf1;padding-left:14px;margin:12px 0}
+.history p{margin:6px 0}
+@media(max-width:1060px){#pipeline{grid-template-columns:repeat(3,1fr)}#planRows td:nth-child(5){max-width:none}}
+@media(max-width:650px){#pipeline{gap:6px}#pipeline button{padding:8px;min-height:62px}#pipeline strong{font-size:20px}#planFilters{gap:7px}#planQuery{flex-basis:100%}#switch{margin-top:6px}h1{font-size:20px}.version{margin-left:4px}#planRows .links{gap:18px}#priority{padding:12px}}
 </style>
 </head>
 <body>
 <header><div><span class="brand"><svg viewBox="0 0 24 24" fill="#9bb5ff" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="3"/><rect x="13" y="1" width="10" height="10" rx="3" fill="#ffffff"/><rect x="1" y="13" width="10" height="10" rx="3" fill="#647eff"/><path d="m14 18 3 3 6-7" stroke="#7be2ca" stroke-width="2.5" fill="none"/></svg> Facebook Games QA</span><small id="stamp"></small></div></header>
 <main>
-<div class="row"><h1>多游戏测试管理看板</h1><div id="period" class="tabs" aria-label="登记日期"></div></div>
-<div id="custom" class="group" hidden><input type="date" id="start" aria-label="登记开始日期">至<input type="date" id="end" aria-label="登记结束日期"></div>
+<h1>多游戏测试管理看板<span class="badge blue version">V2.0</span></h1>
+<nav id="switch" aria-label="切换视图"><button id="showPlan">任务排期</button><button id="showRounds">测试轮次</button></nav>
 <noscript>请启用 JavaScript 查看离线统计。</noscript>
+<section id="schedule" hidden>
+<div class="row" id="priority"></div>
+<div id="pipeline" aria-label="所有任务的当前阶段"></div>
+<article>
+<div class="tools">
+<div class="row"><div class="group"><h2>任务排期</h2><span class="minor" id="planCount" role="status"></span></div>
+<span class="minor" id="weekTitle"></span></div>
+<div id="planTabs" aria-label="筛选任务"></div>
+<div id="planFilters" class="group">
+<input id="planQuery" type="search" aria-label="查找任务" placeholder="搜索任务编号、游戏或构建">
+<select id="planStatus" aria-label="任务状态"><option value="">全部状态</option></select>
+<select id="planOrder" aria-label="任务排序"><option>优先级排序</option><option>提审日期排序</option></select>
+<button id="planReset">重置筛选</button></div></div>
+<table><thead><tr><th>任务 / 游戏</th><th>目标提审日</th><th>流程状态</th><th>优先级</th><th>下一步</th><th>操作</th></tr></thead><tbody id="planRows"></tbody></table>
+<div id="planEmpty" class="empty" hidden></div>
+<p id="planFoot"></p>
+</article>
+</section>
+<details id="enroll"><summary>如何登记本周任务和更新提审状态</summary>
+<p>在 QA 管理会话向 Codex 发送下面的格式，每款游戏一行。未交包的入口或构建填 - 。周几指本周，跨周请写具体日期或下周几。</p>
+<pre>登记本周测试任务
+游戏名 | 无凭据的 HTTPS 玩家入口 | 构建版本 | 目标提审日 | 高</pre>
+<p>例句「把 QA-0001 的构建改为 102，进入待回归」「QA-0001 已提交平台，更新为审核中」。操作只登记本机状态。更新后重新打开快照，页面不会提交审核、启动游戏或修改任务。</p></details>
+<section id="rounds">
+<div class="row"><h2>测试记录</h2><div id="period" class="tabs" aria-label="登记日期"></div></div>
+<div id="custom" class="group" hidden><input type="date" id="start" aria-label="登记开始日期">至<input type="date" id="end" aria-label="登记结束日期"></div>
 <section class="tiles" id="tiles" aria-label="筛选结果统计"></section>
 <article>
 <div class="tools">
@@ -132,8 +187,10 @@ tr:not(.detail)>td:last-child{grid-column:span 2}.grid{gap:10px}.detail p{overfl
 <div id="empty" class="empty" hidden></div>
 <p id="foot"></p>
 </article>
+</section>
 <div class="note" id="warning" hidden></div>
 <footer><details><summary>统计口径与更新方式</summary>
+<p>任务排期按目标提审日，阶段卡始终汇总全部计划。今日待办包含临期或可跟进的任务。实际测试轮次独立保留，不根据历史记录补造计划。平台状态由人工登记。下一款只作排序建议，仍须核实串行名额与账号保护。</p>
 <p>按本机报告登记日筛选，周一至周日。按游戏名称计款数，其他统计按轮次相加，同一问题跨轮可能重复。报告完成不代表通过，整包结论也不是平台审批结果。</p>
 <p>执行率为 (PASS + FAIL) / (PASS + FAIL + BLOCKED + NOT TESTED)，排除 N/A。专项回归原问题单列。缺失或不一致的表格不计入对应统计。跟进建议仅供排查，不解除账号保护，不启动游戏。</p>
 <p>仅供 QA 本机查阅。打开的是生成时的快照，数据变化后向 Codex 发送「更新测试看板」。原始报告与交付物使用本地相对路径，请保留原目录。</p></details></footer>
@@ -260,7 +317,7 @@ function renderRow(r,index){
   if(r.regression)next.append(make('small','未确认修复 '+unverified(r)+' 项'));
   else if(c)next.append(make('small','受阻 '+c.BLOCKED+' · 未测 '+c['NOT TESTED']));
   const controls=make('div',null,'links'),toggle=make('button','详情','link');
-  detail.id='r'+index;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',detail.id);
+  toggle.id='round-open-'+index;detail.id='r'+index;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',detail.id);
   toggle.onclick=()=>{detail.hidden=!detail.hidden;toggle.textContent=detail.hidden?'详情':'收起';toggle.setAttribute('aria-expanded',String(!detail.hidden))};
   controls.append(toggle);
   for(const k of ['总览','修复包'])if(r.links[k])controls.append(link(r,k));
@@ -278,12 +335,108 @@ function render(){
 }
 $('stamp').textContent='本机快照　'+data.generated.slice(0,16).replace('T',' ');
 if(data.skipped){$('warning').hidden=false;$('warning').textContent='归档待核对　另有 '+data.skipped+' 个目录的登记不完整、格式不兼容或身份冲突，未纳入看板统计。';}
-for(const n of document.querySelectorAll('input,select'))n.addEventListener('input',render);
+for(const n of document.querySelectorAll('#rounds input,#rounds select'))n.addEventListener('input',render);
 $('reset').onclick=()=>{
-  for(const n of document.querySelectorAll('input,select'))n.value=n.id==='sort'?'风险优先':'';
+  for(const n of document.querySelectorAll('#rounds input,#rounds select'))n.value=n.id==='sort'?'风险优先':'';
   period=periods[0];quick='全部';render();
 };
 render();
+
+const plan=data.plan||{items:[],views:{},holds:[]};
+const tasks=plan.items;
+const stages={'待提测':['待研发提测'],'测试与补测':['待测试','测试中','已登记','待补测'],
+  '修复与回归':['待研发修复','待回归','回归测试中'],'确认与提审':['待人工确认','待提审','审核中'],
+  '需关注':['测试受阻','待核对','拒审待处理','暂停'],'已结束':['已上线','取消']};
+let filter='all',stage='';
+function setOn(b,value){b.classList.toggle('on',value);b.setAttribute('aria-pressed',String(value))}
+function switchTab(isPlan){
+  $('schedule').hidden=!isPlan;$('rounds').hidden=isPlan;
+  $('enroll').hidden=!isPlan&&tasks.length>0;
+  setOn($('showPlan'),isPlan);setOn($('showRounds'),!isPlan);
+}
+function openRun(p){
+  switchTab(false);
+  $('reset').onclick();
+  $('query').value=p.number;render();
+  const index=selected().findIndex(r=>r.game===p.game&&r.build===p.build&&r.number===p.number&&r.mode===p.mode);
+  if(index>=0){
+    const button=$('round-open-'+index);
+    button.click();button.focus();
+  }
+}
+function planDetail(p,index){
+  const detail=make('tr',null,'detail'),td=make('td');
+  detail.hidden=true;detail.id='plan-'+index;td.colSpan=6;
+  td.append(make('h3',p.id+' · '+p.game+' · '+p.mode));
+  td.append(make('p','登记状态 '+p.status+'　当前显示 '+p.state+'　登记优先级 '+p.priority+'　'+(p.ready?'入口和构建已登记':'入口或构建待补齐')));
+  if(p.conflict)td.append(make('p','关联不唯一或原轮缺失，请在管理会话确认原运行编号。','danger'));
+  if(p.baseline)td.append(make('p','首轮编号 '+p.baseline));
+  if(p.number)td.append(make('p','关联轮次 '+p.number+'　整包结论 '+(p.verdict||'未确认')));
+  const history=make('div',null,'history');
+  for(const h of p.history.slice().reverse()){
+    history.append(make('p',h.at.slice(0,16).replace('T',' ')+'　'+h.status+' · 构建 '+(h.build||'待定')+' · 目标 '+h.due+' · '+h.priority+(h.run?' · '+h.run:'')));
+  }
+  td.append(history,make('p','变更记录仅展示人工登记。报告状态按快照计算。向 Codex 提供任务编号和已确认的变更即可更新。'));
+  detail.append(td);return detail;
+}
+function taskRow(p,index){
+  const tr=make('tr'),detail=planDetail(p,index);
+  function cell(key){const td=make('td');if(key)td.dataset.k=key;tr.append(td);return td}
+  const title=make('div',null,'name'),text=make('div');
+  text.append(make('b',p.game),make('small',p.id+' · 构建 '+(p.build||'待定')));
+  title.append(text);cell('').append(title);
+  cell('目标提审日').append(p.due,make('small',p.risk,p.risk?'danger':''));
+  const tone=['已上线','待提审'].includes(p.state)?'pass':stages['需关注'].includes(p.state)?'fail':p.state==='取消'?'':'blue';
+  cell('流程状态').append(make('span',p.state,'badge '+tone));
+  cell('优先级').append(make('span',p.level,'badge '+({紧急:'fail',高:'amber',中:'blue'}[p.level]||'')));
+  cell('下一步').append(p.action,make('small',p.number?p.mode+' · '+(p.verdict||'尚无结论'):''));
+  const buttons=make('div',null,'links'),button=make('button','记录','link');
+  button.setAttribute('aria-controls',detail.id);button.setAttribute('aria-expanded','false');
+  button.onclick=()=>{detail.hidden=!detail.hidden;button.textContent=detail.hidden?'记录':'收起';button.setAttribute('aria-expanded',String(!detail.hidden))};
+  buttons.append(button);
+  if(p.number){const view=make('button','看轮次','link');view.onclick=()=>openRun(p);buttons.append(view)}
+  cell('').append(buttons);$('planRows').append(tr,detail);
+}
+function planList(){
+  const q=$('planQuery').value.trim().toLowerCase(),status=$('planStatus').value;
+  const items=tasks.filter(p=>p.views.includes(filter)&&(!stage||stages[stage].includes(p.state))
+    &&(!status||p.state===status)&&[p.game,p.id,p.build].some(k=>k.toLowerCase().includes(q)));
+  if($('planOrder').value==='提审日期排序')items.sort((a,b)=>a.due.localeCompare(b.due));
+  for(const b of $('pipeline').children)setOn(b,b.value===stage);
+  for(const b of $('planTabs').children)setOn(b,b.value===filter);
+  $('planRows').replaceChildren();items.forEach(taskRow);
+  $('planCount').textContent=items.length+' / '+tasks.length+' 项';
+  $('planEmpty').hidden=items.length>0;
+  $('planEmpty').textContent=tasks.length?'当前筛选没有匹配任务。':'尚未登记排期。发送「登记本周测试任务」即可添加，已归档的测试仍在「测试轮次」。';
+  $('planFoot').textContent='当前筛选 · '+new Set(items.map(p=>p.game)).size+' 款游戏　延期风险 '+items.filter(p=>p.risk).length+' 项　·　点击阶段卡可切换分组，点击记录查看状态变化。';
+}
+function initPlan(){
+  $('showPlan').textContent='任务排期 · '+tasks.length;
+  $('showRounds').textContent='测试轮次 · '+all.length;
+  $('showPlan').onclick=()=>switchTab(true);$('showRounds').onclick=()=>switchTab(false);
+  $('weekTitle').textContent='本周目标提审日　'+weekStart(today,0)+' 至 '+weekStart(today,6);
+  for(const [key,values] of Object.entries(stages)){
+    const b=make('button');b.value=key;b.append(make('small',key),make('strong',tasks.filter(p=>values.includes(p.state)).length));
+    b.onclick=()=>{stage=stage===key?'':key;filter='all';$('planStatus').value='';planList()};$('pipeline').append(b);
+  }
+  for(const [key,name] of Object.entries(plan.views)){
+    const b=make('button',name+' '+tasks.filter(p=>p.views.includes(key)).length);b.value=key;
+    b.onclick=()=>{filter=key;stage='';planList()};$('planTabs').append(b);
+  }
+  for(const state of new Set(tasks.map(p=>p.state))){
+    const opt=make('option',state);opt.value=state;$('planStatus').append(opt);
+  }
+  for(const key of ['planQuery','planStatus','planOrder'])$(key).addEventListener('input',planList);
+  $('planReset').onclick=()=>{
+    filter='all';stage='';$('planStatus').value=$('planQuery').value='';$('planOrder').value='优先级排序';planList();
+  };
+  const next=tasks.find(p=>p.views.includes('next'));
+  $('priority').append(make('b',plan.holds.length?'先核实停止实测限制 · '+plan.holds.join('、'):
+    next?'建议下一款　'+next.game+' · '+next.id+'　'+next.action:'暂无可推荐的测试任务'));
+  $('priority').append(make('small','按目标日期和风险排序，开测前仍须核实账号与串行名额。'));
+  planList();switchTab(tasks.length>0);
+}
+initPlan();
 </script>
 </body>
 </html>

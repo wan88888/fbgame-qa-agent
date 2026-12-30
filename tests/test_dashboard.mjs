@@ -21,11 +21,12 @@ const pending = {
   issues:null, cases:null, verdict:null, links:{}
 }
 
-function screen(rounds) {
+function screen(rounds,plan) {
   function node() {
     return {
       children:[], classList:{toggle(){}}, style:{}, dataset:{}, value:'',
       setAttribute(k,v){this[k]=v},
+      click(){this.onclick()}, focus(){this.focused=true},
       append(...items){this.children.push(...items)},
       replaceChildren(){this.children=[]},
       addEventListener(type,fn){this[type]=fn}
@@ -34,9 +35,11 @@ function screen(rounds) {
   const ids = Object.fromEntries([...source.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],node()]))
   const inputs = ['mode','phase','verdict','query','start','end','sort'].map(id=>ids[id])
   ids.sort.value='风险优先'
-  ids.data.textContent=JSON.stringify({rounds, games:2, generated:'2027-01-01T01:00:00+08:00',skipped:1})
+  ids.data.textContent=JSON.stringify({rounds, plan, games:2, generated:'2027-01-01T01:00:00+08:00',skipped:1})
   const document={
-    getElementById:id=>ids[id], createElement:node, createElementNS:node, querySelectorAll:()=>inputs
+    getElementById:id=>id.startsWith('round-open-')
+      ?ids.rows.children[2*Number(id.slice(11))].children[7].children[0].children[0]:ids[id],
+    createElement:node, createElementNS:node, querySelectorAll:()=>inputs
   }
   runInNewContext(script,{document},{timeout:2000})
   return {
@@ -92,4 +95,46 @@ test('empty board has no invented counts or results',()=>{
   assert.deepEqual(cards(),[0,0,'—','—'])
   assert.equal(ids.empty.hidden,false)
   assert.equal(ids.warning.hidden,false)
+})
+
+const plans = {
+  holds:[],views:{all:'全部任务',today:'今日待办',week:'本周计划',risk:'延期风险'},
+  items:[
+    {id:'QA-0001',game:'Example',mode:'完整提审',build:'1',due:'2026-12-31',number:'A',ready:true,
+     state:'待补测',status:'待测试',views:['all','week','risk','today','next'],level:'紧急',priority:'中',
+     risk:'已逾期',action:'核对原轮',history:[{at:'2026-12-30T10:00',status:'待测试',due:'2026-12-31'}]},
+    {id:'QA-0002',game:'Other',build:'',due:'2027-01-08',views:['all'],ready:false,priority:'低',
+     state:'待研发提测',status:'待研发提测',level:'低',action:'等首包',history:[]}
+  ]
+}
+test('switch between plan and actual rounds without mixing their denominators',()=>{
+  const {ids,click,set,cards}=screen([sample], plans)
+  assert.equal(ids.rounds.hidden,true)
+  assert.deepEqual(cards(),[1,1,1,1])
+  assert.equal(ids.planRows.children.length,4)
+  click('planTabs','本周计划 1')
+  assert.equal(ids.planRows.children.length,2)
+  set('planQuery','QA-0002')
+  assert.equal(ids.planEmpty.hidden,false)
+  ids.planReset.onclick()
+  ids.pipeline.children[0].onclick()
+  assert.equal(ids.planRows.children.length,2)
+  ids.planReset.onclick()
+  const actions=ids.planRows.children[0].children[5].children[0].children
+  actions[0].onclick()
+  assert.equal(ids.planRows.children[1].hidden,false)
+  actions[1].onclick()
+  assert.equal(ids.schedule.hidden,true)
+  assert.equal(ids.rounds.hidden,false)
+  assert.equal(ids.rows.children[1].hidden,false)
+  ids.showPlan.onclick()
+  assert.equal(ids.schedule.hidden,false)
+})
+test('no synthetic schedule for unplanned rounds and stop warning wins over suggestions',()=>{
+  const empty=screen([sample])
+  assert.equal(empty.ids.schedule.hidden,true)
+  empty.ids.showPlan.onclick()
+  assert.equal(empty.ids.planEmpty.hidden,false)
+  const {ids}=screen([], {...plans, holds:['QA-0001']})
+  assert.match(ids.priority.children[0].textContent,/先核实停止实测限制/)
 })

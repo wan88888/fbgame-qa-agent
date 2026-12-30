@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from scripts.testing import review_state as state
-from scripts.scheduling import review_schedule as scheduling
+from scripts.scheduling import plans, review_schedule as scheduling
 from scripts.testing import review_tasks as tasks
 from scripts.testing.records import BUG, LEVELS, STATES as REGRESSION_STATES, MIME, check, fields, load_run, need, read, rows
 
@@ -425,6 +425,7 @@ def main():
     guide = commands.add_parser("help", help="常用指令或查询一句话的用法，不执行任务")
     guide.add_argument("phrase", nargs="?")
     commands.add_parser("doctor", help="独立检查本地环境，不登记、不排队")
+    plans.configure(commands)
     board = commands.add_parser("dashboard", help="从本机登记和报告生成多游戏测试管理看板")
     board.add_argument("--json", action="store_true", help="只输出统计与各轮摘要，不生成文件")
     listing = commands.add_parser("tasks", help="查看本地测试任务")
@@ -475,6 +476,8 @@ def main():
             tasks.help_menu(args.phrase)
         elif args.action == "doctor":
             doctor()
+        elif args.action == "plan":
+            plans.execute(ROOT, args)
         elif args.action == "dashboard":
             from scripts.reporting.dashboard import dashboard
             dashboard(ROOT, json_only=args.json)

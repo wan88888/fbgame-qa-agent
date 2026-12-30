@@ -27,6 +27,7 @@ REQUIRED = (
     'scripts/paths.py', 'scripts/testing/records.py', 'scripts/testing/registration.py',
     'scripts/testing/preflight.py', 'scripts/testing/review_run.py', 'scripts/maintenance/qa_repo.py',
     'scripts/maintenance/check_team_checks.py', 'scripts/reporting/build_repair_pack.py',
+    'scripts/scheduling/plans.py', 'tests/testing/test_plans.py',
     'scripts/reporting/dashboard.py', 'templates/reports/dashboard.html',
     'tests/reporting/test_dashboard.py', 'tests/test_dashboard.mjs',
     'scripts/reporting/build_test_overview.py', 'scripts/reporting/review_feedback.py',

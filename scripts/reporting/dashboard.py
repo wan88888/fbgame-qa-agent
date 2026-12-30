@@ -12,11 +12,13 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import quote
 
 from scripts.paths import REPORTS, ROOT
+from scripts.scheduling.plans import schedule
 from scripts.testing import review_tasks as tasks
 from scripts.testing.records import LEVELS, STATES, check, clean, rows, slug
 
 TEMPLATE = "dashboard.html"
-MARKER = "<!-- fbgame-qa:dashboard-v1 -->"
+OLD_MARKER = "<!-- fbgame-qa:dashboard-v1 -->"
+MARKER = "<!-- fbgame-qa:dashboard-v2 -->"
 DATA = "<!-- dashboard-data -->"
 CASES = ("PASS", "FAIL", "BLOCKED", "NOT TESTED", "N/A")
 
@@ -113,7 +115,9 @@ def snapshot(root):
             skipped += 1
             continue
         records.append(dict(**asdict(task), **data, links=links))
-    return dict(generated=datetime.now().astimezone().isoformat(timespec="seconds"),
+    now = datetime.now().astimezone()
+    return dict(generated=now.isoformat(timespec="seconds"), version="2.0",
+                plan=schedule(root, records, now.date()),
                 skipped=skipped, games=len({r["game"] for r in records}), rounds=records)
 
 
@@ -130,7 +134,8 @@ def publish(root, data):
     if target.exists():
         check(target.is_file(), "请核对看板输出位置")
         with target.open("rb") as f:
-            check(MARKER.encode() in f.read(128), "保留同名手工文件，请核对看板位置")
+            prefix = f.read(128)
+            check(any(mark.encode() in prefix for mark in (OLD_MARKER, MARKER)), "保留同名手工文件，请核对看板位置")
     with NamedTemporaryFile(dir=folder, delete=False) as tmp:
         path = Path(tmp.name)
     try:
@@ -150,4 +155,6 @@ def dashboard(root, *, json_only=False):
         return
     output = publish(root.resolve(), data)
     print(f"已纳入 {data['games']} 款游戏、{len(data['rounds'])} 轮，另有 {data['skipped']} 个目录待核对")
+    print(f"任务排期 {len(data['plan']['items'])} 项，延期风险 "
+          f"{sum('risk' in p['views'] for p in data['plan']['items'])} 项")
     print(output)

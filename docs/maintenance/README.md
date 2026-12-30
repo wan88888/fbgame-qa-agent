@@ -20,6 +20,7 @@
 | 开测、续测、任务、状态与进度 | [testing](../../scripts/testing/) 中的 [记录解析](../../scripts/testing/records.py) 和 [用例校验](../../scripts/testing/cases.py) 同时供报告使用 |
 | 调度与恢复 | [scheduling](../../scripts/scheduling/)，账号与标签协调沿用 [tab_leases.mjs](../../scripts/tab_leases.mjs) |
 | 经验、试验与回退 | [memory](../../scripts/memory/) 和 [通用场景](../../references/exploration/) |
+| 任务排期与提审状态 | [计划与历史记录](../../scripts/scheduling/plans.py) 和 [操作说明](../../scripts/Tasks.md#任务排期与提审跟踪)。任务库仅在本机 `validation/.planning/`，请与本机归档一起保管，勿提交或外发 |
 | 多游戏测试管理看板 | [登记与报告统计](../../scripts/reporting/dashboard.py)、[离线页面](../../templates/reports/dashboard.html) 和 [统计口径](../../scripts/Tasks.md#多游戏测试管理看板) |
 | 研发修复包、测试总览、复盘和评估 | [reporting](../../scripts/reporting/)，两种离线报告共用[截图校验](../../scripts/reporting/evidence.py) |
 | 自检包、周报与同步基线 | [prebuild](../../scripts/prebuild/)，研发共享源码仍在 [skills/fb-prebuild](../../skills/fb-prebuild/) |
