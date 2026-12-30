@@ -32,7 +32,10 @@ class TestPrebuildKit(unittest.TestCase):
                 self.assertIsNone(archive.testzip())
                 self.assertEqual(len(archive.namelist()), len(kit.FILES))
                 for name, source in kit.FILES.items():
-                    self.assertEqual(archive.read('FB-Prebuild/' + name), (kit.ROOT / source).read_bytes())
+                    expected = (kit.ROOT / source).read_bytes()
+                    if name == 'AGENTS.md':
+                        expected += b'\n' + (kit.ROOT / 'templates/prebuild/standalone.md').read_bytes()
+                    self.assertEqual(archive.read('FB-Prebuild/' + name), expected)
 
     def test_cleanup_scope(self):
         protected = ['FB-Prebuild-Weekly.zip', 'archive/Game_Build-2_20261217.zip',
@@ -65,3 +68,41 @@ class TestPrebuildKit(unittest.TestCase):
                 kit.build_latest()
         self.assertEqual({p: p.read_bytes() for p in self.output.rglob('*.zip')}, before)
         self.assertFalse(list(self.output.glob('.prebuild-*')))
+
+    def test_portable_audio_suite_and_standalone_rules(self):
+        import subprocess
+        import sys
+        with ZipFile(self.old) as archive:
+            archive.extractall(self.root)
+        tool = self.root / 'FB-Prebuild'
+        self.assertFalse((tool / 'test_game_audio.py').exists())
+        entry = (tool / 'AGENTS.md').read_text(encoding='utf-8')
+        for phrase in ('仅一次成功', 'regression.md', 'check_refs.py', 'check_game_audio.py'):
+            self.assertIn(phrase, entry)
+        (tool / 'test_game_audio.py').write_bytes((kit.ROOT / 'templates/prebuild/test_game_audio.py').read_bytes())
+        result = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'test_game_audio'],
+                                cwd=tool, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Ran 0 tests', result.stderr)
+
+    def test_resource_scan_on_packaged_tool(self):
+        import json
+        import subprocess
+        import sys
+        with ZipFile(self.old) as archive:
+            archive.extractall(self.root)
+        bundle = self.root / 'game.zip'
+        with ZipFile(bundle, 'w') as z:
+            z.writestr('index.html', '<script src="js/app.js"></script><link rel="stylesheet" href="ui.css">')
+            z.writestr('js/app.js', 'import "./module.js"; new Audio("sfx.ogg")')
+            z.writestr('ui.css', 'body { background:url(img/a.png) }')
+        command = [sys.executable, '-I', '-B', 'FB-Prebuild/check_refs.py', bundle.name]
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        missing = {item[2] for item in json.loads(result.stdout)['missing']}
+        self.assertEqual(missing, {'js/module.js', 'sfx.ogg', 'img/a.png'})
+        with ZipFile(bundle, 'a') as z:
+            for name in missing:
+                z.writestr(name, b'')
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

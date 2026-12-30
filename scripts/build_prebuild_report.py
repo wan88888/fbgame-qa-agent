@@ -598,7 +598,13 @@ def verify_zip(meta, bundle):
             '实际 ZIP 的 SHA-256 与记录不符，请重新核实构建和实测证据')
     require(not result['errors'] or meta['首包结论'] == HOLD,
             '实际 ZIP 校验失败，须暂缓交测。请查看 check_game_zip.py 输出')
-    return f"已核对实际 ZIP　{bundle.name}　{result['bytes']} 字节　SHA-256 一致　{result['status']}"
+    audio = result['audio']
+    note = audio['summary'] + ''.join(item + '。' for item in audio['review'])
+    if result['errors']:
+        note += 'ZIP 未通过校验，音频清单可能不完整。'
+    note += '静态结果不能替代 iOS 真机静音听测及广告、暂停、前后台交错验证。'
+    return (f"已核对实际 ZIP　{bundle.name}　{result['bytes']} 字节　SHA-256 一致　{result['status']}"
+            + '\n\n' + note)
 
 
 def build(source, timer=None, bundle=None):

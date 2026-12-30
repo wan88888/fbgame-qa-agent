@@ -151,6 +151,8 @@ V3.0.0 根据本轮可见入口、已测用例和证据缺口推荐下一步。�
 
 ## 研发打包前自检
 
+维护自检工具时可直接说 **检查自检工具同步状态**、**同步研发仓库自检工具到本地** 或 **同步自检工具到研发仓库**。见[本地双向同步和冲突处理](scripts/PrebuildSync.md)。
+
 将[研发通用 Checklist V1.7](references/PrebuildChecklist.md) 工具包解压到游戏源码根目录，保留 `FB-Prebuild/`，向工程 AI 发送 **按 FB-Prebuild/AGENTS.md 只自检**。保留原 `FB-Prebuild-Reports/`。研发手动修复后重发同一指令，自动关联同名游戏的历史未关闭缺陷，按原编号只读复验并继续完整自检。指定修复与已有 ZIP 核对见[研发使用说明](templates/prebuild/README.md)。维护者可按[打包说明](scripts/README.md#研发自检工具包与报告)在本地生成分发包。
 
 工程 AI 按[执行入口](templates/prebuild/AGENTS.template.md)填写一份[记录](templates/prebuild/PrebuildReport.template.md)，生成修复及影响明细、QA 重点回归清单、可搜索和打印的离线 HTML。工具包、报告和证据全部放在发布目录外。

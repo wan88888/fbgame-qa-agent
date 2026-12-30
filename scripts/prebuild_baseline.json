@@ -1,0 +1,14 @@
+{
+  "FB-Prebuild/AGENTS.md": "dcc2c80fe9ef788715cd4f685240580edcfb4ec2d17d9034f4a530766d07f48d",
+  "FB-Prebuild/PrebuildChecklist.md": "41b7be049c28ec10acde432e3edae9c7ce5dda664395b77209760cd0d7bed0b3",
+  "FB-Prebuild/PrebuildReport.template.md": "3787e4e2e5d3d1d3d3fbc15fd1b96918924d703feb346a5e7d824b083bce9e1c",
+  "FB-Prebuild/README.md": "ee2e7abff3bfd7fe03aa8f7225f4fc4095199c4dd7e48a3180126d0bf46358f9",
+  "FB-Prebuild/build_prebuild_report.py": "d3474982d9f2abe128cf6f3f96008320bf04e9a9b22c7ddbaa998062e641faa7",
+  "FB-Prebuild/check_game_audio.py": "5fe852e8f6d22cb5050a2f2a47c948fe3587da51e81d157dbb3e79add25d97b2",
+  "FB-Prebuild/check_game_zip.py": "80b9d938bc893b9ee06534e495f0186e6a3da3b78e0e353300077b28861b226b",
+  "FB-Prebuild/prebuild_recheck.py": "b2fa2288d91c9afeb674ebf476d560542ec1a2a543c1ee8a84d5de60592521e2",
+  "FB-Prebuild/prebuild_report.html": "ef522723a5461f18646357fa78855f820daf2eba154c15772dcaf0ca51a371a9",
+  "FB-Prebuild/test_game_audio.py": "2cf1ea3f371e423fc5de6c877bf591607c05b1e44415a331eabe8534726ceb32",
+  "check_refs.py": "89164bee710b0c876fa1835162827d2e606c20e148780dc1d51eab5af259b601",
+  "regression.md": "03f3c18758b8d840b9a49d5a78b1916888c14e4edb765b6fb94792381556c840"
+}

@@ -213,7 +213,7 @@ python3 scripts/check_team_checks.py
 
 ## 研发自检工具包与报告
 
-维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。只分发固定目录 `FB-Prebuild/` 下的八个工具文件。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
+维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。分发固定目录 `FB-Prebuild/` 下的 11 个文件，含源码及 ZIP 音频检测、静态资源引用检查和历史回归场景。入口附加 QA 独立要求，音频单元测试不随包分发。见[双向同步及文件映射](PrebuildSync.md)。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
 
 每次打包只保留本次生成的最新版。脚本先在临时目录校验 ZIP 完整性、文件清单及内容与源码的一致性，通过后原子替换正式包，再清理 `validation/prebuild-pilot/` 及其子目录中的旧版自检工具包和重复副本。打包或校验失败时保留原包。清理跳过符号链接，保留周报工具、说明文档、测试记录和游戏修复包。
 

@@ -6,9 +6,18 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 import stat
+import sys
 from urllib.parse import unquote, urljoin, urlsplit
 import zipfile
 import zlib
+
+
+if __package__:
+    from .check_game_audio import AudioScan
+else:
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_game_audio import AudioScan
 
 
 class EntryPage(HTMLParser):
@@ -52,10 +61,16 @@ class EntryPage(HTMLParser):
             self.titles[-1] += data
 
 
-def digest(stream):
+def digest(stream, scan=None, name=None):
     result = hashlib.sha256()
+    limit = scan.limit(name) if scan is not None else 0
+    sample = bytearray()
     for chunk in iter(lambda: stream.read(1024 * 1024), b''):
         result.update(chunk)
+        if len(sample) < limit:
+            sample.extend(chunk[:limit - len(sample)])
+    if scan is not None:
+        scan.add(name, sample)
     return result.hexdigest()
 
 
@@ -134,6 +149,7 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
     result = dict(file=path.name, bytes=None, sha256=None, files=0, compared=False,
                   errors=errors, review=review)
     packed = {}
+    audio = AudioScan()
     check_name(path.stem, 'ZIP 文件名', game_name, errors, review)
     if game_name is not None:
         check_name(game_name, '指定游戏名', None, errors, review)
@@ -161,10 +177,10 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
                                  'PrebuildReport.md', 'PrebuildReport.template.md',
                                  'FB-Prebuild', 'FB-Prebuild-Reports', 'PrebuildRecord.md',
                                  'PrebuildTiming.json', 'QARegression.md', 'PrebuildReport.html', 'prebuild_report.html',
-                                 'build_prebuild_report.py', 'prebuild_recheck.py', 'check_game_zip.py') for p in name.split('/'))):
+                                 'build_prebuild_report.py', 'prebuild_recheck.py', 'check_game_audio.py', 'test_game_audio.py', 'check_game_zip.py') for p in name.split('/'))):
                         review.append('检查是否混入非发布文件：' + name)
                     with archive.open(item) as stream:
-                        packed[name] = digest(stream)  # read to EOF to verify CRC
+                        packed[name] = digest(stream, audio, name)  # read to EOF to verify CRC
                 result['files'] = len(packed)
                 for key in ('index.html', 'fbapp-config.json'):
                     if key not in packed:
@@ -187,6 +203,8 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
             result['compared'] = not errors
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, EOFError, zlib.error) as exc:
         errors.append('读取或校验中断，请检查文件、路径及压缩格式：' + type(exc).__name__)
+    result['audio'] = audio.result()
+    review.extend(result['audio']['review'])
     result['status'] = '校验失败' if errors else '需复核' if review else '静态检查未见异常'
     return result
 
