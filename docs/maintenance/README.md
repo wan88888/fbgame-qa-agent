@@ -21,11 +21,12 @@
 | 调度与恢复 | [scheduling](../../scripts/scheduling/)，账号与标签协调沿用 [tab_leases.mjs](../../scripts/tab_leases.mjs) |
 | 经验、试验与回退 | [memory](../../scripts/memory/) 和 [通用场景](../../references/exploration/) |
 | 任务排期与提审状态 | [计划与历史记录](../../scripts/scheduling/plans.py) 和 [操作说明](../../scripts/Tasks.md#任务排期与提审跟踪)。任务库仅在本机 `validation/.planning/`，请与本机归档一起保管，勿提交或外发 |
+| 研发自检与 QA 质量闭环 | [入口和口径](../../scripts/Quality.md)、[研发报告解析](../../scripts/prebuild/quality_reports.py)、[复核单](../../scripts/reporting/quality_review.py)、[汇总](../../scripts/reporting/review_quality.py) 和 [离线页面](../../templates/reports/quality.html) |
 | 多游戏测试管理看板 | [登记与报告统计](../../scripts/reporting/dashboard.py)、[离线页面](../../templates/reports/dashboard.html) 和 [统计口径](../../scripts/Tasks.md#多游戏测试管理看板) |
 | 研发修复包、测试总览、复盘和评估 | [reporting](../../scripts/reporting/)，两种离线报告共用[截图校验](../../scripts/reporting/evidence.py) |
 | 自检包、周报与同步基线 | [prebuild](../../scripts/prebuild/)，研发共享源码仍在 [skills/fb-prebuild](../../skills/fb-prebuild/) |
 | 健康检查、回归与必检项保护 | [maintenance](../../scripts/maintenance/) |
-| 归档与报告模板 | [七份记录](../../templates/testing/) 和 [四份 HTML](../../templates/reports/)，由 [paths.py](../../scripts/paths.py) 定位 |
+| 归档与报告模板 | [七份记录](../../templates/testing/) 和 [五份 HTML](../../templates/reports/)，由 [paths.py](../../scripts/paths.py) 定位 |
 | 测试依据 | [团队清单](../../references/GameTestingChecklist.md)、[阶段验收和盲测记录](../../references/checklists/)、[审核政策](../../references/policies/)、[拒审案例](../../references/rejection/) |
 | 离线测试 | [tests](../../tests/) 下按 testing、reporting、prebuild、maintenance 分组。Node 测试入口保留在原位置，共用辅助文件在 [fixtures](../../tests/fixtures/) |
 

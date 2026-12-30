@@ -1,0 +1,10 @@
+"""Local QA and engineering quality review."""
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.reporting.review_quality import main
+
+if __name__ == "__main__":
+    sys.exit(main())

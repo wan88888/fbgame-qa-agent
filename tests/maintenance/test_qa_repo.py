@@ -26,7 +26,7 @@ class RepositoryTests(unittest.TestCase):
         return file
 
     def test_cli_help_from_outside_the_repository(self):
-        for name in ("review_run", "review_memory", "review_strategy", "review_evaluation",
+        for name in ("review_run", "review_memory", "review_strategy", "review_quality", "review_evaluation",
                      "review_feedback", "review_retro", "build_repair_pack", "build_test_overview",
                      "build_prebuild_weekly", "sync_prebuild", "qa_repo"):
             with self.subTest(script=name):

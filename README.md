@@ -32,6 +32,7 @@
 | 评估与复盘 | 查看自我评估 · 总结测试经验 · 汇总测试经验 | [复盘与改进](docs/testing/README.md#在日常测试中验证和改进) |
 | 研发检查游戏源码 | 按 FB-Prebuild/AGENTS.md 只自检 | [在游戏工程使用](docs/prebuild/README.md) |
 | 同步工具 | 检查自检工具同步状态 · 同步研发仓库自检工具到本地 · 同步自检工具到研发仓库 | [本地同步范围](scripts/PrebuildSync.md) |
+| 研发和 QA 联合复盘 | 生成质量闭环报告 · 查看质量闭环 | [同包配对、修复复验与高频缺口](scripts/Quality.md) |
 | 汇总报告 | 汇总研发自检周报 | [提交目录与统计](docs/prebuild/README.md#研发自检周报) |
 | 检查仓库 | 检查 QA 仓库健康状态 · 对 QA 仓库执行完整回归验证 | [只读检查与本地回归](docs/maintenance/README.md) |
 

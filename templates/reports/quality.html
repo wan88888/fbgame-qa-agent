@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>研发自检与 QA 质量闭环</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#152842;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#132744;color:white}header>div,main{width:min(94%,1300px);margin:auto}
+header>div,.row,nav,.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}header>div,.row{justify-content:space-between}
+header>div{padding:16px 0}header small{color:#d6e2fb}header b{letter-spacing:.6px}
+main{padding:22px 0}h1,h2,h3,p{margin:0}h1{font-size:26px}h2{font-size:17px}h3{font-size:14px;margin:8px 0}
+p,small{font-size:13px;color:#566781}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+article,.box,.note{border:1px solid #dee5ef;border-radius:14px;background:white;padding:18px}
+article strong{display:block;font-size:30px;letter-spacing:-.6px;margin:3px 0}
+article:first-child strong{color:#3455ca}article:nth-child(2) strong{color:#007b67}
+article:nth-child(3) strong{color:#b43448}
+.box,.note{margin:14px 0}.note{background:#fff7e5;color:#844c08;border-color:#f2dfbe}
+button,input,select{border:1px solid #d6dfec;border-radius:8px;padding:8px 12px;color:inherit;background:white;font:inherit;max-width:100%}
+button,summary,select{cursor:pointer}button:hover,button.on{background:#3257c9;color:white;border-color:#3257c9}
+nav{margin-top:16px}nav button{border-radius:24px;padding:5px 14px}
+.controls{margin:14px 0}input{min-width:160px;flex:1}
+.pill{display:inline-block;padding:3px 9px;font-size:12px;border-radius:6px;background:#eaf0ff;color:#2e4ca6;margin:3px 6px 3px 0}
+.pill.hot{background:#ffecef;color:#b52c42}.pill.good{background:#e0f6ec;color:#08664f}
+#counts{padding:9px 0}.line{border-top:1px solid #e5eaf3;padding:12px 0;overflow-wrap:anywhere}
+.line:last-child{padding-bottom:0}.inside{background:#f7f9fd;border-radius:9px;padding:14px;margin-top:12px}
+details summary{overflow-wrap:anywhere}details[open] summary{margin-bottom:7px}
+.rank{display:grid;grid-template-columns:minmax(170px,1fr) minmax(130px,1fr) 2fr;gap:14px;align-items:center}
+.track{height:7px;border-radius:8px;background:#e3eaf9;margin:6px 0}.track i{display:block;height:100%;border-radius:8px;background:#4166d6}
+#guide{color:#50627c;font-size:13px}a{color:#284fc2;text-decoration:none;font-weight:550}a:hover{text-decoration:underline}
+[hidden]{display:none!important}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr);gap:8px}.rank{grid-template-columns:1fr}.box,article,.note{padding:12px}article strong{font-size:24px}h1{font-size:21px}}
+@media print{nav,.controls{display:none}body{background:white}article,.line{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div><b>Facebook Games QA　/　质量复盘</b><small id="stamp"></small></div></header>
+<main>
+<div class="row"><h1>研发自检与 QA 质量闭环</h1><span class="pill">仅供内部复盘</span></div>
+<p id="scope"></p>
+<section class="grid" id="metrics"></section>
+<div class="note" id="notice" hidden></div>
+<section class="box">
+<h2>对照进度</h2><div id="counts"></div><p id="gaps"></p><p id="files"></p>
+</section>
+<section class="box" id="themes">
+<h2>重复问题与检查项改进</h2>
+<p>按涉及游戏数排序。同一检查项可包含不同问题，按已核实的主检查项或缺口主题归类。</p>
+<div id="ranking"></div>
+</section>
+<section class="box">
+<div class="row"><h2>逐轮核对</h2><small id="total" role="status"></small></div>
+<nav id="views"></nav>
+<div class="controls"><input id="query" type="search" placeholder="搜索游戏、构建、运行编号或检查项" aria-label="搜索">
+<select id="category" aria-label="问题分类"><option value="">全部分类</option></select><button id="reset">重置</button></div>
+<div id="runs"></div>
+</section>
+<details class="box" id="guide"><summary>统计口径与使用边界</summary>
+<p>首包通过率仅统计有首包依据、同包已确认的完整对照，按首轮报告 PASS 且合并复核无有效 P0/P1 计分子，FAIL 和 INCONCLUSIVE 均保留在分母。该指标不能代替人工放行或平台审批。</p>
+<p>修复有效率只统计研发已修复并验证且 QA 有明确复验结果的编号。同一研发编号多次复现只计一次。缺少原触发、正常或相邻路径的依据留待复验。</p>
+<p>检查项仅作候选，漏检需同包、同条件、本地可检及通过记录。研发标记新增回归不等同于 AI 修复引入。首轮与人工按有效问题去重，专项原问题不重复计入。</p>
+<p>按 QA 首轮登记日期选样，平均回归轮次按每个已配对首轮的累计完整回归数计算，含零轮，未完成或不一致的回归单列。近期开测的游戏可能尚未完成回归。</p>
+<p>复核单只在本机由 Codex 按证据维护。本页是生成时的快照，材料补齐后重新汇总。</p>
+</details>
+<noscript>请启用 JavaScript 查看离线统计。</noscript>
+</main>
+<script id="data" type="application/json"><!-- quality-data --></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent), s=data.summary;
+const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+const pill=(text,tone='')=>make('span',text,'pill '+tone);
+const fraction=m=>m.d?m.n+' / '+m.d:'没有可比样本';
+const rate=m=>m.d?(100*m.value).toFixed(1)+'%':'—';
+const describe=map=>Object.entries(map).map(([k,v])=>k+' '+v).join('　');
+function metric(label,value,desc){
+ const n=make('article');n.append(make('small',label),make('strong',value),make('small',desc));$('metrics').append(n);
+}
+$('stamp').textContent=data.generated.slice(0,16).replace('T',' ')+'　·　本机快照';
+$('scope').textContent='QA 首轮登记范围　'+data.scope+'　·　已确认同包 '+s.games+' 款游戏 / '+s.pairs+' 轮';
+metric('首包测试通过率',rate(s.firstPass),fraction(s.firstPass)+' · 未决 '+s.inconclusive+' · 首包待核 '+s.pendingFirst);
+metric('修复有效率',rate(s.fixRate),fraction(s.fixRate)+' · 待复验 '+s.pendingFixes);
+metric('确认自检漏检',s.pairs?s.categories['自检漏检']||0:'—',s.pairs?'其中 P0 / P1 共 '+s.severeMisses+' 项':'等待同包核对');
+metric('平均回归轮次',s.regressions.d?s.regressions.value.toFixed(2):'—',fraction(s.regressions)+' · 未纳入 '+s.incompleteRetests+' 轮');
+const wait=s.categories['待核']||0;
+if(!s.pairs||wait||s.pendingFixes||s.unlinked||s.pendingFirst||s.pairs<data.eligible){
+ $('notice').hidden=false;
+ $('notice').textContent=!s.pairs?'暂无已确认同包的样本，当前仅显示材料缺口。请先完成独立首轮和人工二测，再核对获授权的研发报告。':
+   '尚有 '+(data.eligible-s.pairs)+' 轮未配对，'+wait+' 项有效问题待归因，'+s.pendingFixes+' 项修复待复验，'+s.unlinked+' 项研发问题待查玩家路径，'+s.pendingFirst+' 轮首包身份待核。当前统计只反映已确认的部分。';
+}
+for(const text of ['纳入范围 '+data.selected+' 轮','完整独立对照 '+data.eligible,'同构建研发报告 '+data.reports,'确认同包 '+s.pairs,'去重有效问题 '+(s.pairs?s.issues:'—')]){
+ $('counts').append(pill(text));
+}
+$('gaps').textContent=describe(data.gaps)||'所选范围暂无登记缺口。';
+$('files').textContent=describe(data.inputs);
+if(s.pairs){
+ $('themes').append(make('p','归因汇总　'+(describe(s.categories)||'没有已登记的有效问题')));
+ $('themes').append(make('p','研发自报新增回归 '+s.devNew+' 项　·　经对照确认 AI 修复引入 '+(s.categories['AI修复引入']||0)+' 项'));
+}
+if(!s.ranking.length)$('ranking').append(make('p','暂无可排序的已核实主题。','inside'));
+for(const item of s.ranking){
+ const row=make('div',null,'line rank'),head=make('div'),bar=make('div'),track=make('div',null,'track'),fill=make('i');
+ head.append(make('b',item.key===item.topic?item.key:item.key+' · '+item.topic),make('p',item.games.join('、')));
+ fill.style.width=(100*item.games.length/s.games)+'%';track.append(fill);
+ bar.append(make('small',item.games.length+' 款 · '+item.count+' 项 · 漏检 '+item.missed),track);
+ row.append(head,bar,make('p',item.action));$('ranking').append(row);
+}
+const views={'全部':()=>true,'待配对':r=>r.status!=='已配对','待复核':r=>r.status==='已配对'&&
+ (r.first==='待核'||r.findings.some(f=>f.category==='待核')||r.engineering.some(b=>['待核','待查玩家路径'].includes(b.review))),
+ '已配对':r=>r.status==='已配对'};
+let view='全部';
+function row(r,category){
+ const box=make('details',null,'line'),head=make('summary'),ok=r.status==='已配对';
+ head.append(make('b',r.game+'　'+r.build+'　'),pill(r.status,ok?'good':''),pill(r.verdict,r.verdict==='FAIL'?'hot':''),
+   make('small',r.day+' · '+r.number+' · 有效问题 '+r.valid));
+ box.append(head);
+ if(ok){
+   box.append(make('p','首包 '+r.first+'　·　研发结论 '+r.gate+'　·　完整回归 '+r.retests+' 轮，未纳入 '+r.incomplete+' 轮'));
+   box.append(make('p','研发问题　'+(describe(r.devStates)||'未登记')+'　　修复复验　'+(describe(r.fixes)||'无已验证修复项')));
+   if(r.engineering.length){
+     const dev=make('details',null,'inside');
+     dev.append(make('summary','从研发问题核对 QA 结果 · '+r.engineering.length+' 项'));
+     for(const b of r.engineering)dev.append(make('p',[b.id,b.refs.join('、'),b.state,b.review,...b.linked].join(' · ')));
+     box.append(dev);
+   }
+   for(const f of r.findings.filter(f=>!category||f.category===category)){
+     const sub=make('div',null,'inside');
+     sub.append(pill(f.category,['自检漏检','AI修复引入','修复后复现'].includes(f.category)?'hot':''),
+       make('b',f.level+'　'+f.id+'　'+f.source),make('p',[f.code,f.local,f.topic,f.dev?'研发 '+f.dev:'',f.action].filter(Boolean).join(' · ')));
+     box.append(sub);
+   }
+ }
+ if(r.reason)box.append(make('p',r.reason));
+ if(!r.choices.length)box.append(make('p',r.status==='缺同构建前置报告'?'核对游戏名、构建和自检日期，补充获授权的原始报告。':'核对本轮复核单中的编号、来源和证据。'));
+ for(const c of r.choices){
+    const p=make('p'),a=make('a',c.file===r.selected?'查看已选复核单':'查看候选复核单');
+    a.href='../../reviews/'+encodeURIComponent(c.file);a.target='_blank';a.rel='noopener noreferrer';
+    p.append(a,'　'+c.day+' · '+c.mode+' · '+c.gate+' · 研发问题 '+c.issues+' 项 · 有候选线索 '+c.suggested+' 项');
+    box.append(p);
+ }
+ box.open=!!category;
+ return box;
+}
+function render(){
+ const q=$('query').value.trim().toLowerCase(),cat=$('category').value;
+ const list=data.rows.filter(r=>views[view](r)&&(!cat||r.status==='已配对'&&r.findings.some(f=>f.category===cat))
+   &&[r.game,r.build,r.number,...(r.engineering||[]).flatMap(b=>[b.id,...b.refs]),...(r.findings||[]).flatMap(f=>[f.id,f.dev,f.code,f.topic])].some(x=>x.toLowerCase().includes(q)));
+ $('runs').replaceChildren(...list.map(r=>row(r,cat)));
+ if(!list.length)$('runs').append(make('p',data.rows.length?'没有匹配的轮次，请调整筛选。':'暂无满足独立定稿条件的首轮。','inside'));
+ $('total').textContent=list.length+' / '+data.rows.length+' 轮';
+ for(const b of $('views').children){b.classList.toggle('on',b.textContent===view);b.setAttribute('aria-pressed',String(b.textContent===view))}
+}
+for(const key of Object.keys(views)){const b=make('button',key);b.onclick=()=>{view=key;render()};$('views').append(b)}
+for(const key of Object.keys(s.categories))$('category').append(make('option',key));
+$('reset').onclick=()=>{view='全部';$('query').value=$('category').value='';render()};
+$('category').onchange=render;$('query').oninput=render;render();
+</script>
+</body>
+</html>

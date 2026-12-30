@@ -31,7 +31,7 @@ def sample(game, problems, mode='只自检', day='2026-12-15', hour=9, seconds=6
         start = int(datetime.fromisoformat(f'{day}T{hour:02d}:00:00+08:00').timestamp()*1000)
         events = [['自检', start]]
         tick = start + 1000*seconds
-        if mode == '只修复':
+        if mode in ('只修复', '自检并修复'):
             events.extend([['修复', tick], ['复验', tick+132000]])
             tick += 212000
         events.extend([['生成报告', tick], ['完成', tick+77000]])
