@@ -69,7 +69,7 @@
 
 首轮和回归均按运行分别归档到 `validation/<Prompt版本>/<游戏目录>/<运行编号>-<机器标识>/`。研发可从 `BugList.md` 按编号查阅 `Evidence/` 中的证据，QA 可从 `TestReport.md` 查看覆盖范围和待补验项。[执行说明](prompts/GameTestSession.md) · [交付模板](templates/)
 
-两种指令都会在交付前自动生成并校验[研发修复包](prompts/ReviewPrompt.md#自动生成研发修复包)。报告和会话回复提供 ZIP 下载与离线 HTML 预览链接。回归包逐号列出结论、本轮截图和可用的首轮对照图，新增缺陷单列。无需增加输入项。Codex 在收尾时调用[通用 Python 打包脚本](scripts/README.md)，按原编号核对结果并回填报告。
+两种指令都会在交付前自动生成并校验[研发修复包](prompts/ReviewPrompt.md#自动生成研发修复包)。报告和会话回复提供 ZIP 下载与离线 HTML 预览链接。首轮、回归和重打包均[默认精简交付](scripts/README.md#默认精简交付)。已验证修复只保留结论和追溯信息。其他项按需附必要输入、典型失败与成功对照，截图仅在 HTML 内嵌一次。完整证据留在本地。无需增加输入项。Codex 在收尾时调用[通用 Python 打包脚本](scripts/README.md)，按原编号核对结果并回填报告。
 
 ### 同一 Facebook 账号串行测试
 

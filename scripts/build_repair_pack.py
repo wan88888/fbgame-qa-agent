@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime
+import hashlib
 import html
+import json
 import os
 import re
 import shutil
@@ -24,6 +26,8 @@ LEVELS = ("P0", "P1", "P2", "P3")
 STATES = ("已验证修复", "仍复现", "本轮未复现", "阻塞")
 START, END = "<!-- repair-pack:start -->", "<!-- repair-pack:end -->"
 MARK = b"fbgame-qa:repair-pack-v1"
+COMPACT = '<meta name="qa-delivery" content="compact-v1">'
+ROLES = {"inputs": "必要输入", "failures": "典型失败", "controls": "成功对照"}
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 BUG = r"BUG-[0-9]+"
 MIME = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}
@@ -297,17 +301,84 @@ def evidence_links(run, code, source):
         yield path, clean(label) or path.name
 
 
-def collect(run, code, source, output, role=""):
-    """Copy only linked images inside this run. Never bundle other files or external URLs."""
+def selection(root, codes):
+    """Only this run may opt in to sharing files. Never walk unrelated evidence."""
+    def unique(pairs):
+        data = dict(pairs)
+        check(len(data) == len(pairs), "精简清单存在重复字段")
+        return data
+
+    path = root / "RepairSelection.json"
+    if not path.exists() and not path.is_symlink():
+        return {}
+    rules = json.loads(read(root, path.name), object_pairs_hook=unique)
+    check(isinstance(rules, dict) and rules.keys() <= codes, "精简清单须使用本轮 BUG 编号")
+    for code, rule in rules.items():
+        check(isinstance(rule, dict) and rule.keys() <= {*ROLES, "readme", "screenshots", "baseline_screenshots"},
+              f"{code} 精简清单字段无效")
+        for key, values in rule.items():
+            check(isinstance(values, list) and values and all(isinstance(v, str) and v.strip() for v in values)
+                  and len(values) == len(set(values)), f"{code} {key} 须为非空且无重复的字符串数组")
+    return rules
+
+
+def sample_text(value):
+    check(clean(value) == value.strip() and not re.search(
+        r"(?i)[\x00-\x08\x0b\x0c\x0e-\x1f\u202a-\u202e]|/(?:private|tmp|var|root|mnt|Volumes)/"
+        r"|(?:authorization|api[_-]?key|密码|手机号|验证码|邮箱)\s*[:=：]|(?<!\d)1[3-9]\d{9}(?!\d)", value),
+        "复现说明或素材可能包含私密信息，请先脱敏")
+
+
+def repro(root, output, code, rule):
+    names = [(role, name) for role in ROLES for name in rule.get(role, [])]
+    if not names and "readme" not in rule:
+        return ""
+    check(names and "readme" in rule, f"{code} 精选素材与 readme 说明须同时提供")
+    dest = output / "Repro" / code
+    dest.mkdir(parents=True)
+    notes = "\n".join(rule["readme"]) + "\n"
+    sample_text(notes)
+    (dest / "README.txt").write_text(notes, encoding="utf-8")
+    links = [f'<a href="Repro/{code}/README.txt">操作说明 · README.txt</a>']
+    seen = {"readme.txt"}
+    for role, name in names:
+        check(re.fullmatch(r"[\w-][\w .()-]*", name) and name.casefold() not in seen
+              and not re.search(r"kyc|jumio|证件|身份证|活体|密码|token|cookie|secret|password", name, re.I),
+              f"{code} 复现文件名无效或重复")
+        seen.add(name.casefold())
+        source = root / "Repro" / code / name
+        check(source.resolve() == source and source.is_file() and source.stat().st_size,
+              f"{code} 素材须为本轮对应 Repro 目录内非空普通文件")
+        target = dest / name
+        ext = source.suffix.lower()
+        check(ext in {*MIME, ".wav", ".mp3", ".m4a", ".mp4", ".webm", ".mov", ".txt", ".csv"},
+              f"{code} 不支持该复现文件类型")
+        shutil.copyfile(source, target)
+        if ext in MIME:
+            check_image(target)
+        elif ext in (".txt", ".csv"):
+            for line in read(dest, name).splitlines():
+                sample_text(line)
+        else:
+            with target.open("rb") as stream:
+                head = stream.read(64).lstrip().lower()
+            check(not head.startswith((b"pk", b"mz", b"#!", b"<", b"\x7felf")),
+                  f"{code} 请核对媒体内容及扩展名")
+        links.append(f'<a href="Repro/{code}/{quote(name)}">{ROLES[role]} · {ESC(name)}</a>')
+    return f'<dt>复现素材</dt><dd>{ESC(notes).replace(chr(10), "<br>")}{"<br>".join(links)}</dd>'
+
+
+def collect(run, code, source, chosen=None):
+    """Validate all linked originals even for fixed issues and unselected pictures."""
     images = []
-    folder = output / "Evidence" / code / role
+    found = set()
     for path, caption in evidence_links(run, code, source):
-        folder.mkdir(parents=True, exist_ok=True)
-        target = folder / path.name
-        check(not target.exists(), f"{code} 同一轮截图重名 {path.name}")
-        shutil.copyfile(path, target)
-        check_image(target)
-        images.append((target, caption))
+        check_image(path)
+        rel = path.relative_to(run.root).as_posix()
+        if chosen is None or rel in chosen:
+            images.append((path, caption))
+            found.add(rel)
+    check(chosen is None or found == set(chosen), f"{code} 精选截图须来自对应轮次的原记录")
     gap = ""
     if not images:
         m = re.search(r"缺图[：:]([^\n]+)", source)
@@ -323,12 +394,19 @@ def summary(counts, keys):
     return "　".join(f"{k} {counts[k]}" for k in keys) + f"　合计 {sum(counts.values())}"
 
 
-def gallery(label, pictures, gap, limit):
+def gallery(label, pictures, gap, limit, embedded):
     def figure(path, caption):
-        data = base64.b64encode(path.read_bytes()).decode("ascii")
+        blob = path.read_bytes()
+        key = hashlib.sha256(blob).hexdigest()
+        if key in embedded:
+            src = f'data-copy="pic-{key}"'
+        else:
+            embedded.add(key)
+            data = base64.b64encode(blob).decode("ascii")
+            src = f'id="pic-{key}" src="data:image/{MIME[path.suffix.lower()]};base64,{data}"'
         return (
             f'<figure><button type="button" aria-label="放大 {ESC(caption)}">'
-            f'<img loading="lazy" alt="{ESC(caption)}" src="data:image/{MIME[path.suffix.lower()]};base64,{data}">'
+            f'<img loading="lazy" alt="{ESC(caption)}" {src}>'
             f"</button><figcaption>{ESC(caption)}<small>{ESC(path.name)}</small></figcaption></figure>"
         )
 
@@ -352,6 +430,8 @@ def render(current, first, output):
         totals = "专项回归　" + stats + "<br>" + totals
         groups.append(("原缺陷回归", first, results))
     groups.append(("本轮新增缺陷", current, {}))
+    rules = selection(current.root, set(current.issues) | (set(first.issues) if first else set()))
+    embedded = set()
     gaps, indexes, articles = [], [], []
     for heading, origin, results in groups:
         indexes.append(f"<h2>{heading}　{len(origin.issues)} 项</h2>")
@@ -366,47 +446,42 @@ def render(current, first, output):
             status = "新增"
             fields_to_show = list(data.items())
             source = "\n".join(v for k, v in data.items() if k in ("证据", "关键截图", "其他证据与缺口"))
-            images, gap = collect(origin, code, source, output, "Original" if results else "")
+            rule = rules.get(code, {})
+            fixed = results and results[code][0] == STATES[0]
+            if fixed:
+                rule = {}
+            check(results or "baseline_screenshots" not in rule, f"{code} 新增项没有首轮对照图")
+            images, gap = collect(origin, code, source,
+                                  rule.get("baseline_screenshots" if results else "screenshots"))
             if gap:
                 gaps.append(f"{code} {'首轮' if results else '本轮'}缺图 · {gap}")
-            pics = gallery(
+            pics = "" if fixed else gallery(
                 f"{'首轮' if results else '本轮'} · 构建 {origin.build}",
-                images,
-                gap,
-                2 if results else 4,
+                images, gap, 2 if results else 4, embedded,
             )
             if results:
                 status, row = results[code]
-                labels = [
-                    "原触发条件",
-                    "本轮条件与用例",
-                    "步骤与实测结果",
-                    "复现／有效尝试",
-                    "最终结论",
-                    "本轮截图",
-                    "依据与下一步",
-                ]
-                fields_to_show = [(k, v) for k, v in zip(labels, row) if k != "本轮截图"]
-                if status != row[4]:
-                    fields_to_show.append(("修复范围", row[4]))
-                fields_to_show.extend(
-                    ("首轮 · " + k, v)
-                    for k, v in data.items()
-                    if k
-                    in (
-                        "功能模块与关联项",
-                        "功能与关联项",
-                        "复现步骤",
-                        "前置与复现步骤",
-                        "实际结果",
-                        "修复建议",
-                        "修复验收要点",
-                    )
-                )
-                now, missing = collect(current, code, row[5], output, "Regression")
+                now, missing = collect(current, code, row[5], rule.get("screenshots"))
                 if missing:
                     gaps.append(f"{code} 本轮缺图 · {missing}")
-                pics += gallery(f"本轮 · 构建 {current.build} · {status}", now, missing, 2)
+                if fixed:
+                    fields_to_show = [("复现／有效尝试", row[3])]
+                    if status != row[4]:
+                        fields_to_show.append(("修复范围", row[4]))
+                    else:
+                        fields_to_show.append(("验证依据", row[6]))
+                    for label, reason in (("首轮缺图", gap), ("本轮缺图", missing)):
+                        if reason:
+                            fields_to_show.append((label, reason))
+                else:
+                    labels = ["原触发条件", "本轮条件与用例", "步骤与实测结果", "复现／有效尝试"]
+                    fields_to_show = list(zip(labels, row[:4])) + [("依据与下一步", row[6])]
+                    fields_to_show.extend(
+                        ("首轮 · " + k, v) for k, v in data.items()
+                        if k in ("功能模块与关联项", "功能与关联项", "复现步骤", "前置与复现步骤",
+                                 "实际结果", "修复建议", "修复验收要点")
+                    )
+                    pics += gallery(f"本轮 · 构建 {current.build} · {status}", now, missing, 2, embedded)
             tag = f'<span class="badge {level}">{level}</span><b>{code}</b>'
             state = f'<strong class="state s{STATES.index(status) if results else 4}">{status}</strong>'
             indexes.append(f'<a href="#{code}">{tag}<span>{title}</span>{state}</a>')
@@ -419,6 +494,7 @@ def render(current, first, output):
                     if not v or v == "无":
                         continue
                 parts.append(f"<dt>{safe(k)}</dt><dd>{safe(v)}</dd>")
+            parts.append(repro(current.root, output, code, rule))
             cls = "compare" if results else "single"
             articles.append(
                 f'<article id="{code}"><div class="bar">{tag}{state}<a href="#top">返回索引 ↑</a></div>'
@@ -461,6 +537,33 @@ def verify(folder, archive):
     ids = re.findall(r'<article id="(BUG-\d+)"', page)
     check(len(ids) == len(set(ids)) and ids == re.findall(r'href="#(BUG-\d+)"', page), "索引与详情不符")
     encoded = re.findall(r'src="data:image/\w+;base64,([^"]+)"', page)
+    if COMPACT in page[:512]:
+        images = re.findall(r'id="pic-([0-9a-f]{64})" src="data:image/\w+;base64,([^"]+)"', page)
+        keys = {key for key, data in images}
+        copies = re.findall(r'data-copy="pic-([^"]+)"', page)
+        check(len(encoded) == len(images) == len(keys) and set(copies) <= keys
+              and len(images) + len(copies) == page.count("<figure>"), "内嵌图片或共用引用不一致")
+        for key, data in images:
+            check(hashlib.sha256(base64.b64decode(data, validate=True)).hexdigest() == key,
+                  "内嵌截图内容不符")
+        for path in files.values():
+            if path.suffix.lower() in MIME:
+                check(hashlib.sha256(path.read_bytes()).hexdigest() not in keys,
+                      "复现素材重复附带了内嵌截图，请只在 HTML 展示")
+        linked = []
+        for code, body in re.findall(r'<article id="(BUG-\d+)">(.*?)</article>', page, re.S):
+            links = re.findall(r'href="(Repro/[^"]+)"', body)
+            check(all(link.startswith(f"Repro/{code}/") for link in links), f"{code} 复现素材归属错误")
+            if 'class="state s0"' in body:
+                check(not links and "<figure>" not in body, f"{code} 已修复项不应含附件")
+            if links:
+                check(links[0] == f"Repro/{code}/README.txt" and len(links) > 1, f"{code} 复现说明缺失")
+            linked.extend(links)
+        expected = [quote(p.relative_to(folder).as_posix()) for p in files.values()
+                    if p != folder/"index.html"]
+        check(sorted(linked) == sorted(expected), "复现素材与链接不一致")
+        return len(images)
+    # 旧包另存了逐项图片。先按原格式核对，避免重打时覆盖手工改动。
     check(len(encoded) == len(files) - 1, "嵌入图片数与归档数不符")
     for code, body in re.findall(r'<article id="(BUG-\d+)">(.*?)</article>', page, re.S):
         shots = Counter(base64.b64decode(b, validate=True) for b in re.findall(r'base64,([^"]+)"', body))
@@ -479,7 +582,7 @@ def report_text(run, folder, totals, gaps, count):
 | 包类型与状态 | {run.mode} · 已生成，文件校验通过 |
 | 交付文件 | [ZIP 下载]({link}.zip) · [离线 HTML 预览]({link}/index.html) |
 | 清单核对 | {totals} |
-| 截图核对 | 包内图片 {count} 份（含共用副本）。{("<br>".join(gaps) if gaps else "无整项缺图")} |
+| 截图核对 | HTML 内嵌去重截图 {count} 张（已验证修复项仅保留结论）。{("<br>".join(gaps) if gaps else "无整项缺图")} |
 | 文件校验 | ZIP 完整性、文件内容、索引编号、图片解码和嵌入数量已核对 |
 {END}"""
     s = run.report
@@ -550,6 +653,11 @@ def build(root, baseline=None):
                 if p.is_file():
                     z.write(p, p.relative_to(tmp).as_posix())
         count = verify(folder, archive)
+        for path in (folder / "Repro").glob("*/*"):
+            if path.name != "README.txt":
+                src = run.root / path.relative_to(folder)
+                check(src.resolve() == src and src.is_file() and src.read_bytes() == path.read_bytes(),
+                      "打包期间复现素材发生变化")
         publish(run, folder, archive, report_text(run, name, totals, gaps, count))
     return run.root / name, totals, gaps
 

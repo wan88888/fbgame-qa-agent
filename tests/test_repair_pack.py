@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -157,7 +158,8 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("[离线 HTML 预览]", (run / "TestReport.md").read_text())
             with zipfile.ZipFile(next(run.glob("*.zip"))) as z:
-                self.assertEqual(len(z.namelist()), 3 if reg else 2)
+                self.assertEqual(len(z.namelist()), 1)
+                self.assertTrue(z.namelist()[0].endswith("/index.html"))
 
     def test_legacy_package_is_protected(self):
         make_run(self.first, ["BUG-01"])
@@ -176,7 +178,9 @@ class PackageTests(unittest.TestCase):
         path.write_text(path.read_text().replace("示例", "续测"))
         page, names = self.pack(self.first)
         self.assertIn("续测 &lt;title&gt;", page)
-        self.assertEqual(len(names), 3)
+        self.assertEqual(len(names), 1)
+        self.assertEqual(page.count("data:image/png;base64,"), 1)
+        self.assertEqual(page.count('data-copy="pic-'), 1)
         archive = next(self.first.glob("*.zip"))
         original = hashlib.sha256(archive.read_bytes()).digest()
         path.write_text(path.read_text().replace("1.png", "missing.png"))
@@ -191,18 +195,96 @@ class PackageTests(unittest.TestCase):
         for code, state in results.items():
             self.assertEqual(page.count(f'id="{code}"'), 1)
             self.assertGreaterEqual(page.count(state), 3)
-            for slot in ["Original", "Regression"]:
-                self.assertTrue(any(path.endswith(f"/{code}/{slot}/1.png") for path in names))
+            article = page.split(f'<article id="{code}">')[1].split("</article>")[0]
+            self.assertEqual(article.count("<figure>"), 0 if state == "已验证修复" else 2)
+            if state != "已验证修复":
+                self.assertIn("首轮 · 构建 1", article)
+                self.assertIn("本轮 · 构建 2", article)
         self.assertIn("BUG-08", page)
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 1)
+        self.assertEqual(page.count("data:image/png;base64,"), 1)
+        self.assertEqual(page.count('data-copy="pic-'), 6)
         self.assertFalse(list(self.first.glob("*.zip")))
 
     def test_all_fixed_and_empty(self):
         make_run(self.first, ["BUG-001"])
         make_run(self.next, results={"BUG-001": "已验证修复"})
         page, names = self.pack(self.next)
-        self.assertEqual(len(names), 3)
+        self.assertEqual(len(names), 1)
+        self.assertNotIn("data:image/", page)
+        self.assertNotIn("进入后点击", page)
         self.assertIn("本轮零新增", page)
+
+    def test_selected_files_and_screenshots_only(self):
+        make_run(self.first, ["BUG-01"])
+        group = self.first/"Repro/BUG-01"
+        group.mkdir(parents=True)
+        for name in ["input.csv", "fail.txt", "good.txt", "private.txt"]:
+            (group/name).write_text(name)
+        (self.first/"Evidence/b.png").write_bytes(PNG)
+        listing = self.first/"BugList.md"
+        listing.write_text(listing.read_text().replace("(Evidence/1.png)", "(Evidence/1.png) [对照](Evidence/b.png)"))
+        selected = dict(inputs=["input.csv"], failures=["fail.txt"], controls=["good.txt"],
+                        readme=["播放对照"], screenshots=["Evidence/b.png"])
+        config = self.first/"RepairSelection.json"
+        config.write_text(json.dumps({"BUG-01":selected}))
+        page, names = self.pack(self.first)
+        self.assertEqual(len(names), 5)
+        self.assertNotIn("1.png", page)
+        self.assertIn("对照", page)
+        self.assertIn("b.png", page)
+        self.assertIn("成功对照", page)
+        self.assertTrue((group/"private.txt").is_file())
+        archive = next(self.first.glob("*.zip"))
+        before = archive.read_bytes()
+        with zipfile.ZipFile(archive) as z:
+            self.assertEqual(z.read(archive.stem+"/Repro/BUG-01/README.txt").decode(), "播放对照\n")
+            self.assertEqual(z.read(archive.stem+"/Repro/BUG-01/fail.txt"), b"fail.txt")
+        (group/"linked.txt").symlink_to(group/"input.csv")
+        (group/"auth.txt").write_text("token=private")
+        (group/"duplicate.png").write_bytes(PNG)
+        for change, error in [
+            (dict(inputs=["../input.csv"]), "文件名"), (dict(inputs=["linked.txt"]), "普通文件"),
+            (dict(inputs=["duplicate.png"]), "重复附带"),
+            (dict(inputs=["auth.txt"]), "私密信息"), (dict(inputs=["missing.txt"]), "普通文件"),
+            (dict(inputs=["fail.txt"]), "重复"), (dict(readme=["token=private"]), "私密信息"),
+            (dict(screenshots=["Evidence/unlisted.png"]), "原记录"),
+        ]:
+            with self.subTest(change=change):
+                config.write_text(json.dumps({"BUG-01":dict(selected, **change)}))
+                self.pack(self.first, error)
+                self.assertEqual(archive.read_bytes(), before)
+
+    def test_fixed_scope_and_source_checks(self):
+        make_run(self.first, ["BUG-01"])
+        make_run(self.next, results={"BUG-01":"已验证修复"})
+        listing = self.next/"BugList.md"
+        listing.write_text(listing.read_text().replace("| 已验证修复 |", "| 已验证修复（首屏及返回） |"))
+        (self.next/"RepairSelection.json").write_text(json.dumps({"BUG-01":dict(inputs=["unused.txt"])}))
+        page, names = self.pack(self.next)
+        self.assertIn("首屏及返回", page)
+        self.assertEqual(len(names), 1)
+        self.assertNotIn("原触发条件", page)
+        (self.next/"Evidence/1.png").unlink()
+        self.pack(self.next, "截图不存在")
+
+    def test_repack_previous_layout(self):
+        make_run(self.first, ["BUG-01"])
+        folder = self.first/"休闲游戏_Build-1_20261216"
+        (folder/"Evidence/BUG-01").mkdir(parents=True)
+        (folder/"Evidence/BUG-01/1.png").write_bytes(PNG)
+        image = base64.b64encode(PNG).decode()
+        (folder/"index.html").write_text(f'<a href="#BUG-01"></a><article id="BUG-01">'
+                                         f'<img src="data:image/png;base64,{image}"></article>')
+        with zipfile.ZipFile(str(folder)+".zip", "w") as z:
+            z.comment = b"fbgame-qa:repair-pack-v1"
+            for path in folder.rglob("*"):
+                if path.is_file():
+                    z.write(path, path.relative_to(self.first))
+        page, names = self.pack(self.first)
+        self.assertEqual(len(names), 1)
+        self.assertIn("compact-v1", page)
+        self.assertEqual((self.first/"Evidence/1.png").read_bytes(), PNG)
 
     def test_no_bugs(self):
         make_run(self.first)

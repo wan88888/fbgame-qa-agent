@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="qa-delivery" content="compact-v1">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>$game · $mode · 研发修复包</title>
@@ -39,12 +40,15 @@ figure{break-inside:avoid}figure img{height:63mm}.index a{padding:5px 0;break-in
 <main id="top">
 <header><b>研发修复包　/　$mode　　$date</b><h1>$game　·　$result</h1>
 <p>$meta</p><p>$environment<br>$scope</p><div>$counts</div></header>
-<section><p class="tip">选择编号查看详情，点击截图放大。复现次数仅反映记录中的有效尝试。</p>$index</section>
+<section><p class="tip">已验证修复项仅列结论与验证依据。点击编号查看详情，点击截图放大。若附复现素材，请先完整解压 ZIP。复现次数仅反映记录中的有效尝试。</p>$index</section>
 $items
 </main>
 <dialog aria-label="查看截图"><div></div><button type="button">关闭　Esc</button></dialog>
 <script>
 const box=document.querySelector('dialog');
+for(const image of document.querySelectorAll('img[data-copy]')){
+  image.src=document.getElementById(image.dataset.copy).src;
+}
 document.querySelectorAll('figure button').forEach(button=>button.addEventListener('click',()=>{
   const img=button.querySelector('img').cloneNode();
   img.loading='eager';
