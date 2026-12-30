@@ -206,7 +206,7 @@ python3 -B scripts/review_evaluation.py --all --compare V2.5.0 V2.6.0 --json
 使用支持内置 node:sqlite 的 Node 和现有 Python 环境。测试使用临时目录，三进程测试检查整轮独占、按序交接、异常暂停和失联恢复。真实桌面验收仅在获准环境按顺序检查游戏退出、焦点、操作结果和截图归属。
 
 ```bash
-node --test tests/test_tabs.mjs tests/test_leases.mjs
+node --test tests/test_tabs.mjs tests/test_leases.mjs tests/test_dashboard.mjs
 python3 -B -m unittest discover -s tests -v
 python3 scripts/check_team_checks.py
 ```

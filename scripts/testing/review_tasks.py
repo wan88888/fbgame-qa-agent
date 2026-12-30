@@ -13,6 +13,7 @@ MENU = (
     ("首轮", "对以下新游戏执行提审前测试|帮我测一下这个游戏", "提供游戏名称、玩家入口、构建版本"),
     ("回归", "回归测试验收缺陷清单|帮我验收修复结果", "同样三项，核对首轮原编号"),
     ("任务", "查看测试任务|最近测了哪些游戏|查看未完成的测试|查看今天的测试任务", "tasks · 可按游戏、构建、日期、类型筛选"),
+    ("看板", "查看多游戏测试管理看板|生成多游戏测试管理看板|更新多游戏测试管理看板|查看测试看板|更新测试看板|生成测试看板", "dashboard · 按登记和报告统计生成本地离线看板，不启动游戏"),
     ("进度", "查看测试进度|测到哪了|还有哪些没测|为什么停了|看一下发现的问题", "progress · 只读本轮进度、缺口与阻塞"),
     ("状态", "查看游戏状态", "首轮 state 和 explore，专项只查原编号"),
     ("调度", "查看测试计划|下一步测什么|查看待回访|查看恢复记录", "schedule · 本轮候选、回访及未决异常"),
@@ -148,14 +149,14 @@ def run_directories(archive):
                     yield run
 
 
-def find(root, args):
+def scan(root, *, include_legacy):
+    """Shared identity checks for the task list, scoped lookups and offline dashboard."""
     archive = root / "validation"
     check(not archive.is_symlink(), "请核对 validation 目录")
     results, skipped, legacy = [], 0, 0
-    pending = args.action == "resume" or getattr(args, "pending", False)
     for run in run_directories(archive):
         old = bool(re.fullmatch(r"V(?:[12]\..*|3\.0\..*)", run.parent.parent.name))
-        if old and args.action != "tasks":
+        if old and not include_legacy:
             legacy += 1
             continue
         try:
@@ -166,9 +167,16 @@ def find(root, args):
         except (OSError, ValueError):
             skipped += 1
             continue
-        if matches(task, args) and not (pending and task.phase == "完成"):
-            results.append((task, run))
+        results.append((task, run))
     results.sort(key=lambda pair: (pair[0].day, pair[0].number), reverse=True)
+    return results, skipped, legacy
+
+
+def find(root, args):
+    items, skipped, legacy = scan(root, include_legacy=args.action == "tasks")
+    pending = args.action == "resume" or getattr(args, "pending", False)
+    results = [(task, run) for task, run in items
+               if matches(task, args) and not (pending and task.phase == "完成")]
     if getattr(args, "json", False):
         print(json.dumps({"tasks": [asdict(t) for t, _ in results], "skipped": skipped}, ensure_ascii=False))
         return
@@ -206,7 +214,7 @@ def issue_counts(text):
     return issues
 
 
-def restrictions(task):
+def restriction(task):
     notes = task.get("本轮重点与限制", "")
     for tag, action in (
         ("停止实测", "停止账号实测，保留现场，人工核实前不得恢复"),
@@ -215,6 +223,12 @@ def restrictions(task):
         ("等待条件", "先查其他允许项，到期核实原条件，不自动重放"),
     ):
         if "【" + tag + "】" in notes:
-            print("限制 ·", tag, "·", action)
-            return True
-    return False
+            return tag, action
+    return None
+
+
+def restrictions(task):
+    item = restriction(task)
+    if item:
+        print("限制 ·", item[0], "·", item[1])
+    return bool(item)

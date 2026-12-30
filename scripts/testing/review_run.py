@@ -425,6 +425,8 @@ def main():
     guide = commands.add_parser("help", help="常用指令或查询一句话的用法，不执行任务")
     guide.add_argument("phrase", nargs="?")
     commands.add_parser("doctor", help="独立检查本地环境，不登记、不排队")
+    board = commands.add_parser("dashboard", help="从本机登记和报告生成多游戏测试管理看板")
+    board.add_argument("--json", action="store_true", help="只输出统计与各轮摘要，不生成文件")
     listing = commands.add_parser("tasks", help="查看本地测试任务")
     tasks.selectors(listing)
     listing.add_argument("--open", action="store_true", dest="pending", help="排除报告已完成的轮次")
@@ -473,6 +475,9 @@ def main():
             tasks.help_menu(args.phrase)
         elif args.action == "doctor":
             doctor()
+        elif args.action == "dashboard":
+            from scripts.reporting.dashboard import dashboard
+            dashboard(ROOT, json_only=args.json)
         elif args.action == "tasks":
             tasks.find(ROOT, args)
         elif args.action == "checkpoint":
