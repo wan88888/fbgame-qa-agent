@@ -34,7 +34,7 @@ class TestPrebuildKit(unittest.TestCase):
                 for name, source in kit.FILES.items():
                     expected = (kit.ROOT / source).read_bytes()
                     if name == 'AGENTS.md':
-                        expected += b'\n' + (kit.ROOT / 'templates/prebuild/standalone.md').read_bytes()
+                        expected += b'\n' + (kit.ROOT / 'scripts/PrebuildStandalone.md').read_bytes()
                     self.assertEqual(archive.read('FB-Prebuild/' + name), expected)
 
     def test_cleanup_scope(self):
@@ -79,7 +79,7 @@ class TestPrebuildKit(unittest.TestCase):
         entry = (tool / 'AGENTS.md').read_text(encoding='utf-8')
         for phrase in ('仅一次成功', 'regression.md', 'check_refs.py', 'check_game_audio.py'):
             self.assertIn(phrase, entry)
-        (tool / 'test_game_audio.py').write_bytes((kit.ROOT / 'templates/prebuild/test_game_audio.py').read_bytes())
+        (tool / 'test_game_audio.py').write_bytes((kit.ROOT / kit.SKILL / 'FB-Prebuild/test_game_audio.py').read_bytes())
         result = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'test_game_audio'],
                                 cwd=tool, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

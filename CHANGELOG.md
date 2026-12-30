@@ -2,6 +2,10 @@
 
 ## V3.4.0（2026-12-29）
 
+- 2026-12-30 [仓库维护](docs/maintenance/README.md)增加健康检查、完整本地回归与分组汇总。按玩家页测试、研发自检和仓库维护整理文档入口，补充本地文件忽略规则。保留现有工作流、模板、归档位置和版本。
+
+- 2026-12-30 [FB-Prebuild V1.7](skills/fb-prebuild/SKILL.md) 与研发目录对齐。保留 QA 独立入口、原脚本命令、分发包格式和玩家页工作流，双向同步按同名相对路径比对。
+
 - 2026-12-30 [FB-Prebuild V1.7 双向同步](scripts/PrebuildSync.md)统一 12 份共享源码，接入音频、资源引用、双向冷启动、iOS 触控和历史回归检查。QA 分发包保留末次额度并发检查。按文件摘要预览本地变化，双方冲突停止写入。
 
 - 2026-12-30 同步[默认精简交付](scripts/README.md#默认精简交付)。已验证修复只保留结论和追溯信息，截图在 HTML 内去重。按缺陷选择必要输入、失败样本及成功对照。保留本地原始证据、旧版包校验和原测试判据。
@@ -188,22 +192,22 @@
 
 ## 未发布
 
-- 2026-12-21 [FB-Prebuild V1.7](templates/prebuild/README.md#手动修复后怎么复验) 沿用“只自检”。自动关联同一游戏的未关闭问题，保留原编号和修前证据。按研发变更依据、原触发、正常对照与相邻路径的只读复验结果更新状态，再做完整自检。[周报](scripts/PrebuildWeekly.md) 兼容 V1.6，单列无法复验，缺证不销项。
+- 2026-12-21 [FB-Prebuild V1.7](skills/fb-prebuild/FB-Prebuild/README.md#手动修复后怎么复验) 沿用“只自检”。自动关联同一游戏的未关闭问题，保留原编号和修前证据。按研发变更依据、原触发、正常对照与相邻路径的只读复验结果更新状态，再做完整自检。[周报](scripts/PrebuildWeekly.md) 兼容 V1.6，单列无法复验，缺证不销项。
 
-- 2026-12-19 [FB-Prebuild V1.6 自动命名](templates/prebuild/README.md#每周交报告) 新增按游戏、构建、日期和本地轮次命名的 HTML 与 Markdown 提交文件。保留原始报告文件名，周报按内容去重，游戏包检查覆盖新文件名。
+- 2026-12-19 [FB-Prebuild V1.6 自动命名](skills/fb-prebuild/FB-Prebuild/README.md#每周交报告) 新增按游戏、构建、日期和本地轮次命名的 HTML 与 Markdown 提交文件。保留原始报告文件名，周报按内容去重，游戏包检查覆盖新文件名。
 
-- 2026-12-19 修订 [FB-Prebuild V1.6](templates/prebuild/README.md) 试用包。交测结论核对候选 ZIP 实际 SHA-256，指定修复先核实原记录与未关闭编号且不允许整包放行。自检报告规范化日期，周报兼容旧中文日期。保留 106 个检查编号、原提示词和工具目录。
+- 2026-12-19 修订 [FB-Prebuild V1.6](skills/fb-prebuild/FB-Prebuild/README.md) 试用包。交测结论核对候选 ZIP 实际 SHA-256，指定修复先核实原记录与未关闭编号且不允许整包放行。自检报告规范化日期，周报兼容旧中文日期。保留 106 个检查编号、原提示词和工具目录。
 
 - 2026-12-19 新增[研发自检周报](scripts/PrebuildWeekly.md)。汇总 V1.6 报告的游戏耗时、问题明细、修复状态和跨游戏重复检查项，保留重复报告、缺计时和状态冲突的处理记录。独立生成本地 HTML 和 JSON，沿用原研发工具包。
 
-- 2026-12-19 [研发自检 V1.6](references/PrebuildChecklist.md#实际耗时与范围) 改为默认只自检，研发可看报告后点名修复。报告按阶段记录自检、修复、复验和生成报告的实际用时，区分执行、暂停、未执行和未计时，保留原始计时记录及历史报告。
+- 2026-12-19 [研发自检 V1.6](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#实际耗时与范围) 改为默认只自检，研发可看报告后点名修复。报告按阶段记录自检、修复、复验和生成报告的实际用时，区分执行、暂停、未执行和未计时，保留原始计时记录及历史报告。
 
-- 2026-12-19 [研发自检 V1.5](references/PrebuildChecklist.md#修复问题明细与影响范围) 固定分发目录 `FB-Prebuild/`，增加[三条短指令](templates/prebuild/README.md)、修复前后对照、直接与间接影响、回归风险和 QA 补验步骤。[报告工具](scripts/README.md#研发自检工具包与报告)从同一记录生成 Markdown 明细、QA 重点回归和离线 HTML。保留 106 个检查编号、首包判据和独立测试流程。
+- 2026-12-19 [研发自检 V1.5](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#修复问题明细与影响范围) 固定分发目录 `FB-Prebuild/`，增加[三条短指令](skills/fb-prebuild/FB-Prebuild/README.md)、修复前后对照、直接与间接影响、回归风险和 QA 补验步骤。[报告工具](scripts/README.md#研发自检工具包与报告)从同一记录生成 Markdown 明细、QA 重点回归和离线 HTML。保留 106 个检查编号、首包判据和独立测试流程。
 
-- 2026-12-19 [研发自检 V1.4](references/PrebuildChecklist.md#高频问题专项必检) 与[报告模板](templates/prebuild/PrebuildReport.template.md)新增 F01–F18 高频专项。F17 禁止包名及游戏名含半角和全角感叹号，F18 对照包名、启动页、加载页、首页等全部名称。复用 D02 证据，用同名含感叹号、大小写和空格差异验证两个独立判断。已有有效限次、频控、恢复购买和音乐暂停逻辑保留，建议值仅用于机制缺失时。同账号多端同步独立验收。全量查玩家可见版本号、游戏自绘 Toast 和含订阅项的页面。固定检查和放行要求不变。复用 D 步骤，分别核对跨端末次领取与超限、两轮插页、广告与暂停交错、商品不可售提示及恢复权益。复验专项逐号关联、例外记录与缺口交接。
-- 2026-12-19 [研发自检 V1.3](references/PrebuildChecklist.md) 将首包检查提前到首次上传之前。新增工程识别、公共模块、Cocos Creator 专项、组合用例、修改边界、首包判定与每周效率复盘，修正研发清单 T15 的重复字样。保留原逐号记录和 QA 放行标准。[只读 ZIP 检查](scripts/README.md#首个游戏上传包检查)核验入口、配置、完整性和已测目录差异。用 `python3 -B tests/test_game_zip.py` 复验正常、错包和待核场景。实际节省工时、首包免返工率和源码修复效果待真实项目验证。
-- 2026-12-19 [研发打包前自检清单 V1.2](references/PrebuildChecklist.md) 按 [Meta 发布清单](references/FacebookReviewGuidelines.md#官方发布前检查表)逐项登记 L1–L6，补齐 30 项的阶段、责任方、AI 检查和人工证据。复验首次送审待审批、无内购、缺移动浏览器实测和发布包残留调试日志，核对状态归属及同构建证据复用。
-- 2026-12-19 [研发打包前自检清单 V1.1](references/PrebuildChecklist.md) 与 [README 入口](README.md#研发打包前自检)。固定逐号登记 T01–T15、H01–H13，把人工 BugList 同类场景合入原 D01–D30。补充异常结算后奖杯、解锁承诺、平台弹窗、自动提示、资源和运营核验。复验无填充时引用同一份证据分别判定 T06、H07，核对 H06 的道具使用次数、广告展示频率与 T14、T15 独立记录。玩家端规范及放行要求不变，源码修复效果待项目试跑。
+- 2026-12-19 [研发自检 V1.4](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#高频问题专项必检) 与[报告模板](skills/fb-prebuild/FB-Prebuild/PrebuildReport.template.md)新增 F01–F18 高频专项。F17 禁止包名及游戏名含半角和全角感叹号，F18 对照包名、启动页、加载页、首页等全部名称。复用 D02 证据，用同名含感叹号、大小写和空格差异验证两个独立判断。已有有效限次、频控、恢复购买和音乐暂停逻辑保留，建议值仅用于机制缺失时。同账号多端同步独立验收。全量查玩家可见版本号、游戏自绘 Toast 和含订阅项的页面。固定检查和放行要求不变。复用 D 步骤，分别核对跨端末次领取与超限、两轮插页、广告与暂停交错、商品不可售提示及恢复权益。复验专项逐号关联、例外记录与缺口交接。
+- 2026-12-19 [研发自检 V1.3](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 将首包检查提前到首次上传之前。新增工程识别、公共模块、Cocos Creator 专项、组合用例、修改边界、首包判定与每周效率复盘，修正研发清单 T15 的重复字样。保留原逐号记录和 QA 放行标准。[只读 ZIP 检查](scripts/README.md#首个游戏上传包检查)核验入口、配置、完整性和已测目录差异。用 `python3 -B tests/test_game_zip.py` 复验正常、错包和待核场景。实际节省工时、首包免返工率和源码修复效果待真实项目验证。
+- 2026-12-19 [研发打包前自检清单 V1.2](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 按 [Meta 发布清单](references/FacebookReviewGuidelines.md#官方发布前检查表)逐项登记 L1–L6，补齐 30 项的阶段、责任方、AI 检查和人工证据。复验首次送审待审批、无内购、缺移动浏览器实测和发布包残留调试日志，核对状态归属及同构建证据复用。
+- 2026-12-19 [研发打包前自检清单 V1.1](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 与 [README 入口](README.md#研发打包前自检)。固定逐号登记 T01–T15、H01–H13，把人工 BugList 同类场景合入原 D01–D30。补充异常结算后奖杯、解锁承诺、平台弹窗、自动提示、资源和运营核验。复验无填充时引用同一份证据分别判定 T06、H07，核对 H06 的道具使用次数、广告展示频率与 T14、T15 独立记录。玩家端规范及放行要求不变，源码修复效果待项目试跑。
 - 2026-12-17 补强[历史拒审检查](references/GameTestingChecklist.md#团队历史回归检查)。复验 H01 同名但含感叹号、H03 结算卡死后重启核对奖杯和成绩、H06 洗牌与提示限用及普通广告与插屏展示频率、H11 输入前的分享草稿来源。首轮按功能关联 H 编号，复用已有用例。
 - 2026-12-17 将 H01–H13 纳入[复盘保护](prompts/ValidationSummarySession.md#团队必检项保护规则)。改前和交付前校验两组原文、编号与必检模板。用副本删掉 H06 的一个分支、弱化 H11 判据或新增保护区外的方法，确认[校验脚本](scripts/check_team_checks.py)能识别前两种改动并允许后一种。
 

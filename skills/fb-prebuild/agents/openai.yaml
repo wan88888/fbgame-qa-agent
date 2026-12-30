@@ -1,0 +1,4 @@
+interface:
+  display_name: "FB-Prebuild 首包自检"
+  short_description: "检查小游戏工程和候选包，复验历史缺陷并生成研发自检报告"
+  default_prompt: "使用 $fb-prebuild 对指定游戏工程只自检，保留历史轮次并生成报告。"

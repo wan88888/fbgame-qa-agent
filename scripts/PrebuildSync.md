@@ -12,16 +12,19 @@
 
 两边沿用 V1.7。首次以研发仓库 `b3000b652df48854cf44ccc7814d8d72195986c8` 的 `skills/fb-prebuild/` 对齐。QA 原始版本见本地历史 `007fb8f`。后续逐文件以 [基线摘要](prebuild_baseline.json) 判断变化，不能仅凭版本字符串、修改时间或提交先后来覆盖文件。摘要反映两边的本地副本，不代表远程已发布。
 
-| 研发技能目录内的路径 | QA 源文件 | 分发 |
-|---|---|---|
-| `FB-Prebuild/AGENTS.md` | `templates/prebuild/AGENTS.template.md` | 加入 QA 独立补充后分发 |
-| `FB-Prebuild/README.md`、`FB-Prebuild/PrebuildReport.template.md` | `templates/prebuild/` 同名文件 | 分发 |
-| `FB-Prebuild/PrebuildChecklist.md` | `references/PrebuildChecklist.md` | 分发 |
-| `FB-Prebuild/` 下的音频和 ZIP 检查、报告生成、复验脚本及 HTML 模板 | `scripts/` 同名文件 | 分发 |
-| `FB-Prebuild/test_game_audio.py` | `templates/prebuild/test_game_audio.py` | 仅维护者测试 |
-| `check_refs.py`、`regression.md` | `scripts/check_refs.py`、`references/PrebuildRegression.md` | 放在包内 FB-Prebuild 目录 |
+## 目录和分发范围
 
-共 12 份共享源码。研发的 `SKILL.md`、`agents/openai.yaml` 关联制作流程，仅归研发维护。QA 的 [独立包补充](../templates/prebuild/standalone.md)、周报、打包脚本、玩家页规范、项目 AGENTS.md 及 validation 记录均不外传。独立包中按原要求核对双端争用末次额度只成功一次，和 T10 上传后双向冷启动验收分别记录。打包会拼接入口，不从 ZIP 反向覆盖共享源码。
+两个仓库均使用 `skills/fb-prebuild/`，12 份共享源码按相同的相对路径比对。共享清单见[打包脚本的 SHARED](build_prebuild_kit.py)。新增文件要先核对两端用途，避免将本地文件误分发。
+
+| 技能目录内的路径 | 同步范围 | QA 分发 ZIP |
+|---|---|---|
+| `FB-Prebuild/AGENTS.md` | 共享 | 加入 [QA 补充要求](PrebuildStandalone.md)后分发 |
+| `FB-Prebuild/test_game_audio.py` | 共享 | 仅维护者测试 |
+| `FB-Prebuild/` 其余 8 份清单、说明、模板及脚本 | 共享 | 在原路径分发 |
+| `check_refs.py`、`regression.md` | 共享 | 放入 ZIP 的 FB-Prebuild 目录 |
+| `SKILL.md`、`agents/openai.yaml` | 两端各自维护 | 不分发 |
+
+[QA 入口](../skills/fb-prebuild/SKILL.md) 独立于研发制作流程。QA 的兼容脚本、周报、打包脚本、玩家页规范、项目 AGENTS.md 及 validation 记录均不参与同步。独立包中按原要求核对双端争用末次额度只成功一次，和 T10 上传后双向冷启动验收分别记录。打包会拼接入口，不从 ZIP 反向覆盖共享源码。
 
 ## 执行步骤
 

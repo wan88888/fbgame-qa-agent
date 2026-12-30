@@ -11,17 +11,13 @@ import sys
 from tempfile import NamedTemporaryFile
 
 if __package__:
-    from .build_prebuild_kit import FILES, ROOT
+    from .build_prebuild_kit import ROOT, SHARED, SKILL
 else:
-    from build_prebuild_kit import FILES, ROOT
+    from build_prebuild_kit import ROOT, SHARED, SKILL
 
 DEV = ROOT.parent / 'game-producer-agent'
-SKILL = 'skills/fb-prebuild'
 BASE = 'scripts/prebuild_baseline.json'
-OUTER = {'regression.md', 'check_refs.py'}
-SHARED = {name if name in OUTER else 'FB-Prebuild/' + name: path for name, path in FILES.items()}
-SHARED['FB-Prebuild/test_game_audio.py'] = 'templates/prebuild/test_game_audio.py'
-DEV_ONLY = {'SKILL.md', 'agents/openai.yaml'}
+LOCAL_ONLY = {'SKILL.md', 'agents/openai.yaml'}
 FROM_DEV, TO_DEV = 'from-dev', 'to-dev'
 LABEL = {FROM_DEV: '研发 → QA', TO_DEV: 'QA → 研发', 'same': '双方同改且相同', 'conflict': '双方改动冲突'}
 
@@ -37,22 +33,22 @@ def read(path):
 
 
 def snapshot(qa, dev):
-    folder = dev / SKILL
-    if folder.resolve() != folder or not folder.is_dir():
-        raise ValueError(f'请核对研发仓库目录 {folder}')
+    folders = (qa / SKILL, dev / SKILL)
+    allowed = LOCAL_ONLY.union(SHARED)
+    for folder in folders:
+        if folder.resolve() != folder or not folder.is_dir():
+            raise ValueError(f'请核对工具目录 {folder}')
+        unknown = sorted(p.relative_to(folder).as_posix() for p in folder.rglob('*')
+                         if (p.is_symlink() or p.is_file()) and p.name != '.DS_Store'
+                         and '__pycache__' not in p.parts
+                         and p.relative_to(folder).as_posix() not in allowed)
+        if unknown:
+            raise ValueError(f'{folder} 发现未映射文件，需先核对用途和依赖 ' + '、'.join(unknown))
     pairs = {}
-    for key, local in SHARED.items():
-        paths = qa / local, folder / key
-        for path, root in zip(paths, (qa, folder)):
-            if '..' in path.parts or root not in path.parents:
-                raise ValueError(f'越界路径 {path}')
-        pairs[key] = {p: read(p) for p in paths}
-    unknown = sorted(str(p.relative_to(folder)) for p in folder.rglob('*')
-                     if (p.is_symlink() or p.is_file()) and p.name != '.DS_Store'
-                     and '__pycache__' not in p.parts
-                     and str(p.relative_to(folder)) not in DEV_ONLY | SHARED.keys())
-    if unknown:
-        raise ValueError('发现未映射文件，需先核对用途和依赖 ' + '、'.join(unknown))
+    for key in SHARED:
+        if '..' in Path(key).parts or Path(key).is_absolute():
+            raise ValueError(f'越界路径 {key}')
+        pairs[key] = {folder / key: read(folder / key) for folder in folders}
     return pairs
 
 
@@ -102,7 +98,7 @@ def sync(qa, dev, mode='status', apply=False):
     baseline = qa / BASE
     before = read(baseline)
     base = json.loads(before)
-    if (not isinstance(base, dict) or base.keys() != SHARED.keys() or
+    if (not isinstance(base, dict) or base.keys() != set(SHARED) or
             not all(re.fullmatch('[0-9a-f]{64}', str(v)) for v in base.values())):
         raise ValueError('基线与文件映射不一致，请复核，禁止自动重置')
     pairs = snapshot(qa, dev)
@@ -121,7 +117,7 @@ def sync(qa, dev, mode='status', apply=False):
             kind = TO_DEV
         else:
             kind = 'conflict'
-        print(f'{LABEL[kind]}  {key}  ↔  {SHARED[key]}')
+        print(f'{LABEL[kind]}  {SKILL}/{key}')
         if kind == 'conflict':
             conflicts += 1
         elif kind == mode or kind == 'same':

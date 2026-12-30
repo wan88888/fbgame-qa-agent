@@ -9,26 +9,23 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / 'validation/prebuild-pilot'
 KIT_NAME = 'FB-Prebuild-V1.7.zip'
 KIT_ZIP = re.compile(r'FB-Prebuild-V\d+(?:\.\d+)+(?P<suffix>[-_ (（].*)?\.zip', re.IGNORECASE)
-FILES = {
-    'README.md': 'templates/prebuild/README.md',
-    'AGENTS.md': 'templates/prebuild/AGENTS.template.md',
-    'PrebuildChecklist.md': 'references/PrebuildChecklist.md',
-    'PrebuildReport.template.md': 'templates/prebuild/PrebuildReport.template.md',
-    'build_prebuild_report.py': 'scripts/build_prebuild_report.py',
-    'prebuild_recheck.py': 'scripts/prebuild_recheck.py',
-    'prebuild_report.html': 'scripts/prebuild_report.html',
-    'check_game_audio.py': 'scripts/check_game_audio.py',
-    'check_refs.py': 'scripts/check_refs.py',
-    'regression.md': 'references/PrebuildRegression.md',
-    'check_game_zip.py': 'scripts/check_game_zip.py',
-}
+SKILL = 'skills/fb-prebuild'
+# Relative paths are identical in the two repositories. The portable ZIP is flat.
+SHARED = (
+    'FB-Prebuild/README.md', 'FB-Prebuild/AGENTS.md', 'FB-Prebuild/PrebuildChecklist.md',
+    'FB-Prebuild/PrebuildReport.template.md', 'FB-Prebuild/build_prebuild_report.py',
+    'FB-Prebuild/prebuild_recheck.py', 'FB-Prebuild/prebuild_report.html',
+    'FB-Prebuild/check_game_audio.py', 'check_refs.py', 'regression.md',
+    'FB-Prebuild/check_game_zip.py', 'FB-Prebuild/test_game_audio.py',
+)
+FILES = {Path(rel).name: f'{SKILL}/{rel}' for rel in SHARED if not Path(rel).name.startswith('test_')}
 
 
 def file_bytes(name):
     """Keep the shared entry identical to the skill, append QA rules only for distribution."""
     data = (ROOT / FILES[name]).read_bytes()
     if name == 'AGENTS.md':
-        data += b'\n' + (ROOT / 'templates/prebuild/standalone.md').read_bytes()
+        data += b'\n' + (ROOT / 'scripts/PrebuildStandalone.md').read_bytes()
     return data
 
 

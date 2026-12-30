@@ -12,6 +12,10 @@ python3 scripts/build_repair_pack.py "<本轮运行目录>" --delivery
 
 需要 Python 3.9 或更高版本。有截图时优先用 Pillow 解码，也支持 ImageMagick 7 的 `magick` 或 macOS 自带的 `sips`。脚本与同目录的 `repair_pack.html` 一起使用，不需要额外服务。
 
+## 仓库维护
+
+日常用 `python3 -B scripts/qa_repo.py health` 查本地状态。改动后用 `python3 -B scripts/qa_repo.py regression` 运行完整自动化回归。见[维护范围和结果说明](../docs/maintenance/README.md)。原单项命令继续可用。
+
 ## 帮助、任务与进度
 
 在项目根目录执行 `python3 -B scripts/review_run.py help` 查看菜单。`doctor` 独立检查环境，`tasks` 按登记筛选轮次，`progress` 只读本轮卡片。按[使用说明](Tasks.md)处理别名、跨会话定位、阻塞和恢复。
@@ -213,11 +217,13 @@ python3 scripts/check_team_checks.py
 
 ## 研发自检工具包与报告
 
+共享实现位于 [skills/fb-prebuild/](../skills/fb-prebuild/)。原 `scripts/` 下的报告生成、音频与 ZIP 检查、资源引用检查命令仍可使用，转发到同一份实现。QA 独立包附加[专属要求](PrebuildStandalone.md)。制作独立周报工具时，随周报脚本和 HTML 一起复制 [prebuild_recheck.py 实现](../skills/fb-prebuild/FB-Prebuild/prebuild_recheck.py)，仓库内的同名兼容入口依赖完整目录。
+
 维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。分发固定目录 `FB-Prebuild/` 下的 11 个文件，含源码及 ZIP 音频检测、静态资源引用检查和历史回归场景。入口附加 QA 独立要求，音频单元测试不随包分发。见[双向同步及文件映射](PrebuildSync.md)。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
 
 每次打包只保留本次生成的最新版。脚本先在临时目录校验 ZIP 完整性、文件清单及内容与源码的一致性，通过后原子替换正式包，再清理 `validation/prebuild-pilot/` 及其子目录中的旧版自检工具包和重复副本。打包或校验失败时保留原包。清理跳过符号链接，保留周报工具、说明文档、测试记录和游戏修复包。
 
-工程 AI 按[执行入口](../templates/prebuild/AGENTS.template.md)启动计时，每轮自动复制[记录模板](../templates/prebuild/PrebuildReport.template.md)，用一份 `PrebuildRecord.md` 生成三份报告。以下命令由工程 AI 在游戏源码根目录运行。
+工程 AI 按[执行入口](../skills/fb-prebuild/FB-Prebuild/AGENTS.md)启动计时，每轮自动复制[记录模板](../skills/fb-prebuild/FB-Prebuild/PrebuildReport.template.md)，用一份 `PrebuildRecord.md` 生成三份报告。以下命令由工程 AI 在游戏源码根目录运行。
 
 ```bash
 python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --start 只自检 --game "游戏正式名"
@@ -237,7 +243,7 @@ python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --
 
 ## 首个游戏上传包检查
 
-研发首次上传 Facebook 测试版本前，可用 Python 3.9+ 在本地核对可信构建。工具不解压到磁盘、不联网、不执行包内代码，也不生成或上传游戏。可与[研发自检 V1.7](../references/PrebuildChecklist.md)一同复制到游戏项目的工具目录。
+研发首次上传 Facebook 测试版本前，可用 Python 3.9+ 在本地核对可信构建。工具不解压到磁盘、不联网、不执行包内代码，也不生成或上传游戏。可与[研发自检 V1.7](../skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md)一同复制到游戏项目的工具目录。
 
 ```bash
 python3 scripts/check_game_zip.py "游戏名.zip" --tested-dir "已测发布目录" --game-name "游戏名"

@@ -12,6 +12,10 @@
 
 按[完整首轮](prompts/GameTestSession.md#完整首轮)或[专项回归](prompts/GameTestSession.md#专项回归)走对应路径。首轮从第一局抓住一次性机会，按[主动探索](prompts/ReviewPrompt.md#首轮主动探索)用正常对照验证临界状态和跨功能冲突，核对最终结果和下一步。从[玩家可见信号](references/exploration/README.md#按玩家信号选场景)按需取用研发通用经验。玩家页任务不执行工程自检、不修改游戏，Codex 首轮和人工二测都独立定稿后才对照本游戏的研发自检明细。回归按首轮原编号验收原触发、正常及相邻路径，逐项保存结论和证据。两者均须倒查可补的遗漏，使用[本轮探索线索](scripts/README.md#本轮探索线索)辅助核对。
 
+## QA 仓库维护
+
+按[仓库维护说明](docs/maintenance/README.md)处理。“检查 QA 仓库健康状态”执行 `python3 -B scripts/qa_repo.py health`，仅汇报本地检查结果。“对 QA 仓库执行完整回归验证”执行 `python3 -B scripts/qa_repo.py regression`，核对退出码和各组结果，返回本次汇总链接、提醒和失败原因。两条指令均兼容 QA 两侧不加空格。不要将仓库回归解释为游戏专项回归，不启动游戏、不修改研发仓库、不提交或推送。原“检查测试环境”仍用 doctor。
+
 ## 智能调度与异常恢复
 
 按[调度与恢复说明](scripts/Scheduling.md)处理“查看测试计划”“下一步测什么”“查看待回访”和“查看恢复记录”。执行 `python3 -B scripts/review_run.py schedule "<本轮目录>"`，只读，不打开或切换游戏。查看时间线优先返回已交付总览的 `#timeline`，未交付时按本轮登记说明。
@@ -51,6 +55,10 @@
 收到“生成研发修复包”或“重新生成研发修复包”时，优先按[独立打包流程](prompts/ReviewPrompt.md#手动生成研发修复包)处理。即使附带游戏名称、构建版本和测试类型，也只打包已有记录。无需玩家入口，不打开游戏、不启动测试、不新建测试轮次。
 
 优先使用用户指定的运行目录或运行编号，否则定位当前对话明确对应的运行。新对话可按游戏名称、构建版本和测试类型在本地查找。无法唯一定位时只询问缺少的定位信息，不按修改时间猜选。两条指令都由 Codex 执行独立打包命令 `python3 scripts/build_repair_pack.py "<本轮运行目录>"`（不加 `--delivery`，不触发复盘），重新读取记录、校验并返回本次 ZIP 和 HTML 链接。保留原测试结论、原始证据和其他轮次的包。
+
+## FB-Prebuild 工程自检
+
+明确要求对游戏源码或已有游戏 ZIP 自检、复验或指定修复时，按[本仓库的 FB-Prebuild 入口](skills/fb-prebuild/SKILL.md)执行，默认只自检。分发包继续使用“按 FB-Prebuild/AGENTS.md 只自检”。玩家页测试、专项回归、生成研发修复包、周报和同步各自沿用原流程，不触发工程自检。共享源码只在 `skills/fb-prebuild/` 维护，旧脚本仅转发。
 
 ## FB-Prebuild 本地双向同步
 

@@ -4,3 +4,39 @@
 # 各机器的测试运行与证据只在本地归档
 /validation/*
 !/validation/ValidationSummary.md
+
+# 本地解释器、缓存和测试产物
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+node_modules/
+
+# 本机配置与凭据，保留仅含占位值的环境样例
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.keystore
+*.jks
+id_rsa
+id_ed25519
+credentials.json
+cookies.txt
+
+# 本机报告与运行数据库
+FB-Prebuild-Reports/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

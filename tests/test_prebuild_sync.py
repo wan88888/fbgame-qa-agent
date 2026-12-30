@@ -17,16 +17,18 @@ class TestSync(unittest.TestCase):
         self.qa = root / 'qa'
         self.dev = root / 'dev'
         self.skill = self.dev / s.SKILL
+        self.qa_skill = self.qa / s.SKILL
         self.base = self.qa / s.BASE
+        self.base.parent.mkdir(parents=True)
         base = {}
-        for name, local in s.SHARED.items():
+        for name in s.SHARED:
             data = name.encode()
             base[name] = s.digest(data)
-            for path in (self.qa / local, self.skill / name):
+            for path in (self.qa_skill / name, self.skill / name):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
         self.base.write_bytes(s.encode(base))
-        self.local = self.qa / 'scripts/check_game_audio.py'
+        self.local = self.qa_skill / 'FB-Prebuild/check_game_audio.py'
         self.remote = self.skill / 'FB-Prebuild/check_game_audio.py'
         self.original = self.local.read_bytes()
         self.wrapper = self.skill / 'SKILL.md'
@@ -40,7 +42,7 @@ class TestSync(unittest.TestCase):
     def test_preview_and_directions(self):
         before = self.base.read_bytes()
         self.remote.write_bytes(b'audio')
-        local = self.qa / 'references/PrebuildRegression.md'
+        local = self.qa_skill / 'regression.md'
         local.write_bytes(b'qa change')
         self.assertIn('研发 → QA', self.run_sync())
         self.assertIn('QA → 研发', self.run_sync(s.TO_DEV))
@@ -69,7 +71,7 @@ class TestSync(unittest.TestCase):
         self.assertEqual(self.base.read_bytes(), before)
         self.assertEqual(self.local.read_bytes(), b'qa')
         self.assertEqual(self.remote.read_bytes(), b'dev')
-        self.assertEqual((self.qa / 'scripts/check_refs.py').read_bytes(), b'check_refs.py')
+        self.assertEqual((self.qa_skill / 'check_refs.py').read_bytes(), b'check_refs.py')
         self.remote.write_bytes(b'resolved')
         self.local.write_bytes(b'resolved')
         self.run_sync(s.FROM_DEV, True)
@@ -110,3 +112,18 @@ class TestSync(unittest.TestCase):
     def test_status_is_read_only(self):
         with self.assertRaises(ValueError):
             self.run_sync('status', True)
+
+    def test_qa_entry_is_independent_and_unknown_qa_sources_block_copy(self):
+        entry = self.qa_skill / 'SKILL.md'
+        entry.write_bytes(b'QA policy')
+        self.remote.write_bytes(b'dev change')
+        unknown = self.qa_skill / 'FB-Prebuild/new_rule.py'
+        unknown.write_bytes(b'check intent')
+        with self.assertRaisesRegex(ValueError, '未映射'):
+            self.run_sync(s.FROM_DEV, True)
+        self.assertEqual(self.local.read_bytes(), self.original)
+        unknown.unlink()
+        self.run_sync(s.FROM_DEV, True)
+        self.assertEqual(entry.read_bytes(), b'QA policy')
+        self.assertEqual(self.wrapper.read_bytes(), b'dev only')
+        self.assertEqual(self.local.read_bytes(), b'dev change')
