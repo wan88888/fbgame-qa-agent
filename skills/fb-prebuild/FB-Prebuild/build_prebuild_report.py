@@ -505,6 +505,42 @@ SCENARIOS = {
 }
 
 
+def check_scenario_pass(scene, device, result):
+    """Check observation labels and explicit contradictions, not patch descriptions."""
+    label, _, note = result.partition('｜')
+    env = re.sub(r'\s+', '', label)
+    text = re.sub(r'\s+', '', note).rstrip('。.!！')
+    allowed = (device,) if device else ('本地实测', 'iOS真机', 'Android真机')
+    missing = f'{scene} 缺{device or "实测环境"}及实测证据'
+    require(env in allowed and name_audit.evidence(text)
+            and text not in ('无异常', '正常', '已通过', '待复核', '未实测', '未执行', '未测试',
+                             '未实跑', '待验证', '无证据', '无实测证据', '未执行测试', '未完成验证'),
+            missing)
+
+    if env.endswith('真机'):
+        # A simulation may be a comparator. Reject claims that it was the only evidence.
+        no_device = re.search(
+            r'(?:仅|只)(?:有|做了?|使用|用|在|通过)?(?:桌面|电脑|浏览器|本地模拟|模拟|静态|源码|代码|WebKit)'
+            r'|(?:未取得|未获取|未使用|未上|未做|未进行|未执行|没有|缺少|暂无|缺|无|待补)(?:对应|指定端|该端|Android|iOS)*真机'
+            r'|真机(?:实测|测试|验证)?(?:未测|未实测|未执行|未验证|未测试|待验|待测|待补|不可用)'
+            r'|^(?:测试用)?(?:模拟器|桌面模拟|浏览器模拟|模拟数据|模拟证据|静态检查)$',
+            text, re.I)
+        require(not no_device, missing + '，仅有模拟或缺真机时请按范围列待验')
+
+    # A skipped extra tap or a failed ad request can be part of a successful test.
+    # Match a verdict or a missing test, not an arbitrary verb at the start of a note.
+    conflict = re.search(
+        r'(?:^|[，,。；;：:｜])(?:本次|本轮|结果|结论|实测|测试|复验|验证|回归)?'
+        r'(?:失败|受阻|未通过|不通过|未执行|未验证|未实测|未测试|待核验|外部待验|待修复|无法复验)'
+        r'(?=$|[，,。；;：:｜])'
+        r'|(?<![未不无])(?:已|仍|仍然|再次|稳定|可以|可)复现'
+        r'|(?:仍然?|依然)(?:白屏|卡死|卡住|断音|无法操作|无法点击|无响应|有异常|有问题|失败|重复扣费|重复扣款)'
+        r'|(?:^|[，,。；;｜])(?:音乐开启[，,]?)?首次(?:有效)?手势后(?:仍然?)?无声(?=$|[，,。；;｜])'
+        r'|(?:未通过|不通过|未修复|验证失败|测试失败|实测失败)(?=$|[，,。；;：:｜])',
+        text)
+    require(not conflict, f'{scene} 实测记录与通过判定冲突，请核实结果及证据')
+
+
 def check_scenarios(body, checks, mode, *, history=False):
     if history and MOBILE not in body:
         return  # Historical reports retain their original scope.
@@ -527,9 +563,7 @@ def check_scenarios(body, checks, mode, *, history=False):
         require(name_audit.evidence(result), f'{scene} 缺结果或补验安排')
         if status == '通过':
             require(mode != '查 ZIP', f'{scene} 静态查包不能证明实际运行通过')
-            env, _, evidence = result.partition('｜')
-            require(env in ((device,) if device else ('本地实测', 'iOS真机', 'Android真机'))
-                    and name_audit.evidence(evidence) and valid_fix_evidence(evidence), f'{scene} 缺{device or "实测环境"}及实测证据')
+            check_scenario_pass(scene, device, result)
         elif status == OPEN:
             require(checks[key] == OPEN, f'{scene} 须在 {key} 标待修复并关联 BUG')
         elif status == '待核验':

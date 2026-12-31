@@ -40,7 +40,7 @@ def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复', game='演�
             result = '仅静态检查，待补运行证据 | 待核验 |'
             source = re.sub(r'^(\| ' + parent + r' \|.*)通过 \|$', r'\1待核验 |', source, flags=re.M)
         else:
-            result = (device or '本地实测') + '｜测试用模拟证据 | 通过 |'
+            result = (device or '本地实测') + f'｜证据索引 TEST-{parent} | 通过 |'
         source = source.replace(prefix + '样例结果 | 通过 |', prefix + result)
     names = report.name_audit
     data = names.read_table(names.template(names.SLOTS))[1:]
@@ -99,8 +99,64 @@ class TestReport(unittest.TestCase):
             for scene in report.SCENARIOS:
                 self.assertIn(scene, output)
         with self.assertRaisesRegex(ValueError, '缺iOS真机'):
-            report.parse(source.replace('iOS真机｜测试用模拟证据', '本地实测｜模拟长按', 1))
+            report.parse(source.replace('iOS真机｜证据索引 TEST-D16', '本地实测｜模拟长按', 1))
         self.assertEqual(report.parse(record(mode='查 ZIP'))[-1]['D12'], '待核验')
+
+    def test_mobile_observations_are_not_patch_verdicts(self):
+        source = record(gate=report.READY, mode='只自检').replace('未取得', self.sha)
+        for result in (
+            'Android真机｜未执行第二次点击，Pixel 7 / Android 14 / FB 500，首次点开始后已出声，录屏 A1',
+            'Android真机｜Pixel 7 / Android 14 / FB 500，首次点开始后已出声，未执行第二次点击，录屏 A1',
+            'Android 真机 ｜ 录屏 A1',
+            'Android真机｜首次手势后正常播放，未复现无声，录屏 A1',
+            'Android真机｜桌面模拟作对照，真机首击后出声，录屏 A1',
+            'Android真机｜关闭音乐后仍无声，开启后出声，录屏 A2',
+        ):
+            with self.subTest(result=result):
+                text = source.replace('Android真机｜证据索引 TEST-D12', result, 1)
+                for output in report.build(text, bundle=self.zip).values():
+                    self.assertIn(result, output)
+
+    def test_mobile_pass_rejects_contradictory_evidence(self):
+        source = record(gate=report.READY, mode='只自检').replace('未取得', self.sha)
+        for result in (
+            'Android真机｜仅桌面模拟，未取得真机',
+            'Android真机｜Pixel 7，已复现首次手势后无声',
+            'Android真机｜Pixel 7，首次手势后仍无声，录屏 A1',
+            'Android真机｜测试用模拟证据',
+            'Android真机｜仅静态检查',
+            'Android真机｜真机待补，QA 跟进',
+            'Android真机｜录屏 A1，复验失败',
+            'Android真机｜未执行',
+            'Android真机｜通过',
+            'Android真机｜',
+            'iOS真机｜录屏 A1',
+        ):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, 'Android 冷启动'):
+                report.build(source.replace('Android真机｜证据索引 TEST-D12', result, 1), bundle=self.zip)
+        with self.assertRaisesRegex(ValueError, 'iOS 下拉系统工具栏返回'):
+            report.parse(source.replace('iOS真机｜证据索引 TEST-D03', 'iOS真机｜恢复后仍无法点击，录屏 B2', 1))
+
+    def test_mobile_device_gap_and_partial_gestures(self):
+        source = record(gate=report.READY, mode='只自检').replace('未取得', self.sha)
+        source = source.replace('Android真机｜证据索引 TEST-D12 | 通过',
+                                '已核源码，仅缺真机，QA 补测首击 | 外部待验', 1)
+        with self.assertRaisesRegex(ValueError, 'D12 不得记通过'):
+            report.parse(source)
+        source = re.sub(r'^(\| D12 \|.*)通过 \|$', r'\1外部待验 |', source, flags=re.M)
+        for scene, result in (
+            ('Android 四向平移与双指缩放', 'Android真机｜本作仅横向平移，边界停止，双指缩放不适用，录屏 G1'),
+            ('iOS 长按加速、前进等控件', 'iOS真机｜松手后输入已释放，仍惯性滑行，录屏 G2'),
+            ('iOS 下拉系统工具栏返回', 'iOS真机｜首击恢复焦点，下一次点击正常，录屏 G3'),
+            ('iOS 切后台返回', 'iOS真机｜首击确认继续，无穿透，随后拖动有效，录屏 G4'),
+        ):
+            row = next(line for line in source.splitlines() if line.startswith('| ' + scene + ' |'))
+            source = source.replace(row, row.replace(report.SCENARIOS[scene][1] + '｜证据索引 TEST-' +
+                                                     report.SCENARIOS[scene][0], result))
+            self.assertIn(result, source)
+        _, meta, bugs, _, checks = report.parse(source)
+        self.assertEqual((meta['首包结论'], bugs, checks['D12']), (report.READY, [], '外部待验'))
+        self.assertEqual((len(report.SCENARIOS), len(checks)), (15, 106))
 
     def test_name_evidence_blocks_release_even_with_no_open_bug(self):
         source = record(gate=report.READY).replace('未取得', self.sha)
