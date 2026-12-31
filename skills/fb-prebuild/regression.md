@@ -17,3 +17,17 @@
 | 最长语言、阿拉伯语、中文错误页及独立自绘提示 | 无漏译、截断、字形断裂、提示挡操作。按团队规则区分自绘 Toast、系统消息、弹窗底板 | Word 009–010、Jigsaw 005–006 |
 | 慢网、断网重连、缺包、快速切图、首触前查看图标 | 无旧请求覆盖、不误扣、可重试。加载 0% 先排查实际请求是否抵达正确宿主 | Peak、Flip、Bumper |
 | 连续重开比赛，最后一局实测终点、碰撞、帧间隔 | 优化后地形和结算不变，不能用空场平均帧率替代实玩 | Flip、Peak、Cosmic |
+
+## 人工 BugList 复现索引
+
+以下仅用于确定测试路径，不能据此判断其他游戏或新版仍有缺陷。逐项写入[移动端与跨页面回归](FB-Prebuild/PrebuildChecklist.md#移动端与跨页面回归)及原 D 项。
+
+| 人工反馈来源 | 本作优先复现 | 对应项 |
+|---|---|---|
+| Seek & Stow: Cozy Rooms | Android 背景音乐不连续，记录循环边界和转场时间点 | D12 |
+| Flip Cross: Stunt Moto | iOS 长按加速。iOS 与 Android 分别复测已报卡顿关，Android 单独复测经典世界第 5 关和相邻关 | D16、D27 |
+| Peak Throttle: Offroad | 多语言漏译，iOS 长按前进，iOS 小镇杯对照同类赛道 | D17、D16、D27 |
+| Whisker Grid:Dog Sudoku | iOS 首页下拉系统工具栏后返回，通关成功弹窗后白屏。复查现版本，特效相关说法仅供排查 | D03、D04 |
+| Jigsaw Vistas - Picture Puzzle | 加载图全名、钻石和提示图标、商店广告领提示与免费钻石两条额度、切语言后漏译 | D02、F18、D20、D07、D10、T15、F08、D17 |
+| Cat Orchard Fruit Merge | iOS 首页下拉系统工具栏和切后台分别返回，验证首击和持续操作 | D03 |
+| Joy Color: Paint by Number | iOS 切后台返回，Android 冷启动音乐、四向平移与双指缩放，核对导出 PNG 次数与功能可用范围 | D03、D12、D27、D22 |

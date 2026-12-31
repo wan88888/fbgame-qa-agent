@@ -28,6 +28,20 @@ python3 -B FB-Prebuild/name_audit.py name-review.md --title "Example Game" --req
 
 完整自检直接填写 PrebuildRecord.md 的独立专项表，HTML、Markdown 和 QARegression.md 均展示结果。没有 ZIP 也可出报告，封包后项目写待核验并说明原因。旧版表格可作为历史复验来源，新轮次必须用新版表。
 
+## 移动端与跨页面回归
+
+[15 个场景](PrebuildChecklist.md#移动端与跨页面回归)随常规自检写入 HTML、Markdown 与 QA 回归清单，共用原有 106 个编号。缺少 ZIP 时可先核对配置、图片、语言资源、已有预览和测试记录。加载图错名归名称专项。旧报告可追溯，新报告须保留全部场景。按设备分别填写实测范围，静态检查或浏览器模拟无法证明真机已通过。
+
+音乐扫描增加 `music`、`resume_call`、`loop_enabled`、`loop_boundary` 的代码位置。关键词只用于定位，动态封装可能漏报，其他音源也可能命中。需结合首次手势、循环交界和返回前台实测。
+
+同结构 JSON 语言包可按顺序指定基准语言和一个或多个目标语言。便携版脚本在本目录上一级，若已随独立工具分发到同目录则使用实际路径。
+
+```bash
+python3 -B ../check_refs.py --locales en.json fr.json es.json
+```
+
+按嵌套对象及数组位置输出缺键或非文本、空值、与基准相同的键路径，不输出文案正文。退出 0 表示未发现这些线索，2 表示需人工复核，1 表示输入错误。仅比较明确指定的本地 JSON，每个文件上限 8 MiB。按同模块同版本分别比对，动态文案、分包合并、图内文字和切换后刷新另验。
+
 ## 音频检测
 
 背景音乐、短音效和循环声必须统一使用 Web Audio API。确认游戏有可达的 HTML Audio 播放路径（包括失败时切换到 HTML Audio）时，D12 记待修复。仅核查现有实现，不要求新增回退。

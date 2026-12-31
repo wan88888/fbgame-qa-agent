@@ -484,6 +484,61 @@ def records(body, prefix, read_only=False):
     return result
 
 
+MOBILE = '### 移动端与跨页面回归'
+# The device is the minimum evidence needed for a pass, never inferred from source.
+SCENARIOS = {
+    'Android 冷启动与首次手势音乐': ('D12', 'Android真机'),
+    'Android 音乐循环与转场连续性': ('D12', 'Android真机'),
+    'iOS 长按加速、前进等控件': ('D16', 'iOS真机'),
+    'iOS 下拉系统工具栏返回': ('D03', 'iOS真机'),
+    'iOS 切后台返回': ('D03', 'iOS真机'),
+    'iOS 通关弹窗后白屏': ('D04', 'iOS真机'),
+    'iOS 指定关卡与高负载场景': ('D27', 'iOS真机'),
+    'Android 指定关卡与高负载场景': ('D27', 'Android真机'),
+    'Android 四向平移与双指缩放': ('D27', 'Android真机'),
+    '多语言缺译与切换刷新': ('D17', None),
+    '钻石图标跨页面一致性': ('D20', None),
+    '提示图标跨页面一致性': ('D07', None),
+    '商店广告领提示限次': ('D10', None),
+    '商店广告领钻石限次': ('D10', None),
+    '统计项与可用功能对应': ('D22', None),
+}
+
+
+def check_scenarios(body, checks, mode, *, history=False):
+    if history and MOBILE not in body:
+        return  # Historical reports retain their original scope.
+    require(body.count(MOBILE) == 1, '须保留移动端与跨页面回归表')
+    records = rows(body.split(MOBILE)[1])
+    require(records and records[0] == ['场景', '归属', '本地依据或缺口', '实测环境与结果或补验', '判定'],
+            '请保留移动端与跨页面回归表头')
+    seen = set()
+    for row in records[1:]:
+        require(len(row) == 5 and row[0] in SCENARIOS and row[0] not in seen,
+                f'{row[0]} 场景重复、未知或列数错误')
+        scene, parent, local, result, status = row
+        seen.add(scene)
+        key, device = SCENARIOS[scene]
+        require(parent == key and status in LOCAL, f'{scene} 请核对归属和判定')
+        require(name_audit.evidence(local), f'{scene} 缺本地依据、不适用理由或具体缺口')
+        if status == '不适用':
+            continue
+        require(checks[key] != '不适用', f'{scene} 已适用，{key} 不得记不适用')
+        require(name_audit.evidence(result), f'{scene} 缺结果或补验安排')
+        if status == '通过':
+            require(mode != '查 ZIP', f'{scene} 静态查包不能证明实际运行通过')
+            env, _, evidence = result.partition('｜')
+            require(env in ((device,) if device else ('本地实测', 'iOS真机', 'Android真机'))
+                    and name_audit.evidence(evidence) and valid_fix_evidence(evidence), f'{scene} 缺{device or "实测环境"}及实测证据')
+        elif status == OPEN:
+            require(checks[key] == OPEN, f'{scene} 须在 {key} 标待修复并关联 BUG')
+        elif status == '待核验':
+            require(checks[key] in ('待核验', OPEN), f'{scene} 本地未验，{key} 不能放行')
+        else:
+            require(checks[key] in ('外部待验', '待核验', OPEN), f'{scene} 尚缺外部证据，{key} 不得记通过')
+    require(seen == SCENARIOS.keys(), '回归场景遗漏 ' + '、'.join(sorted(SCENARIOS.keys() - seen)))
+
+
 def parse(source, *, history=False):
     parts = re.split(r'^## (.+)$', source, flags=re.M)
     require(parts[0].strip() in (TITLE, LEGACY), '请使用 V1.7 模板')
@@ -543,6 +598,7 @@ def parse(source, *, history=False):
                 require(checks[key] in (OPEN, '外部待验', '待核验'), f'名称专项还有平台缺口，{key} 不可记通过')
             else:
                 require(checks[key] != '不适用', f'{key} 必须核对正式名')
+    check_scenarios(sections['工程检查与回归'], checks, meta['模式'], history=history)
     must_fix = {key for key, state in checks.items() if state == OPEN}
     pending = [b for b in bugs if b['状态'] == OPEN]
     require(must_fix <= set().union(*(b['refs'] for b in pending)), '待修复检查项缺关联的待修复 BUG')
@@ -709,6 +765,8 @@ def render(parsed, timer, receipt):
     qa = qa_markdown(meta, groups) + '\n' + timing + '\n'
     names = sections[name_audit.SECTION]
     qa += '\n## ' + name_audit.SECTION + '\n\n' + names + '\n'
+    engineering, _, scenarios = sections['工程检查与回归'].partition(MOBILE)
+    qa += '\n## 移动端与跨页面回归\n\n' + scenarios.strip() + '\n'
     counts = Counter(b['状态'] for b in bugs)
     severity = '　'.join(f"{k} {sum(b['等级']==k for b in confirmed)}" for k in LEVELS)
     unclosed = '、'.join(b['id'] for b in bugs if b['状态'] not in CLOSED) or '无'
@@ -743,10 +801,10 @@ def render(parsed, timer, receipt):
         reason=esc(meta['首要原因']), notice=NOTICE, note=note, distribution=distribution,
         metrics=''.join(f'<div>{k}<strong>{v}</strong></div>' for k, v in overview),
         index=''.join(f'''<a href="#{b['id']}">{b['id']} · {esc(b['title'])}</a>''' for b in bugs),
-        names=table_html(names), summary=table_html(sections[SUMMARY]), issues=''.join(card(b, read_only=read_only) for b in bugs) or f'<p>{EMPTY}</p>',
+        scenarios=table_html(scenarios), names=table_html(names), summary=table_html(sections[SUMMARY]), issues=''.join(card(b, read_only=read_only) for b in bugs) or f'<p>{EMPTY}</p>',
         qa=''.join(f'<h3>{name} · {len(group)}</h3>' + ''.join(card(b, keys) for b, keys in group)
                    for name, group in groups.items()),
-        evidence=''.join(f'<details><summary>{name}</summary>{table_html(body)}</details>'
+        evidence=''.join(f'<details><summary>{name}</summary>{table_html(engineering if name == "工程检查与回归" else body)}</details>'
                          for name, body in sections.items() if name not in (SUMMARY, BUGS, EXTRA, name_audit.SECTION)))
     return {'PrebuildReport.md': '\n\n'.join(report)+'\n', 'QARegression.md': qa, 'PrebuildReport.html': page}
 

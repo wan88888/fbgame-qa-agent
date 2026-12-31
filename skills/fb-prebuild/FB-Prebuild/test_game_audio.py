@@ -78,6 +78,17 @@ navigator.audioSession.type = "playback"
         self.assertNotIn('loop_resume', scan_code('if (s.loop && !paused) s.play()')['signals'])
         self.assertTrue(any('F16' in n for n in scan_code('ctx.createBufferSource()')['review']))
 
+    def test_android_music_hints(self):
+        src = 'let ctx = new AudioContext();\nlet bgm = ctx.createBufferSource(); ctx.suspend();'
+        result = scan_code(src + '// bgm.loop=true; ctx.resume();')
+        self.assertEqual(result['signals']['music'], ['game.js:2'])
+        self.assertTrue(any('首次允许' in msg for msg in result['review']))
+        self.assertTrue(any('跨循环' in msg for msg in result['review']))
+        for cue in ('bgm.loop=true;', 'bgm.onended=playMusic;', 'bgm.addEventListener("ended", next);'):
+            result = scan_code(src + cue + 'ctx.resume();')
+            self.assertEqual(result['review'], [])
+        self.assertFalse(scan_code('/* playMusic() */ const title="bgm";')['signals'])
+
     def test_source_filter(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

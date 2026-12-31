@@ -27,6 +27,10 @@ RULES = {
     'ambient_session': r"""\baudioSession\s*\.\s*type\s*=\s*["'`]ambient["'`]""",
     'session_resume': r'\b(?:platformresume|onResume|visibilitychange|pageshow)\b',
     'pause': r'\.(?:suspend|pause|stop)\s*\(',
+    'music': r'(?i)\b(?:play|start|load|resume|init|set)?_?(?:bgm|background_?music|music)(?:_?(?:source|track|player|audio|buffer))?\b',
+    'resume_call': r'\.resume\s*\(',
+    'loop_enabled': r'(?:\.loop\s*=(?!=)|\bloop\s*:)\s*(?:true|!0)\b',
+    'loop_boundary': r'\b(?:loopStart|loopEnd|onended)\b|["\x27`]ended["\x27`]',
     'loop_resume': r'\bif\s*\(\s*([\w$]+)\.loop\s*\)\s*\{?\s*\1\.play\s*\(|\b([\w$]+)\.loop\s*&&\s*\2\.play\s*\(',
 }
 PATTERNS = {key: re.compile(pattern) for key, pattern in RULES.items()}
@@ -36,7 +40,7 @@ HTML_PART = re.compile(r'<!--.*?-->|<script\b[^>]*>(.*?)</script\s*>', re.I | re
 
 def mask(match):
     value = match.group()
-    if value[1:-1] in ('audio', 'ambient', 'playback', 'platformresume', 'visibilitychange', 'pageshow') and value[0] in "'\"`":
+    if value[1:-1] in ('audio', 'ambient', 'playback', 'platformresume', 'visibilitychange', 'pageshow', 'ended') and value[0] in "'\"`":
         return value
     return ' ' + '\n' * value.count('\n')
 
@@ -114,6 +118,11 @@ class AudioScan:
             notes.append('D12 未定位 Web Audio API 音源，需核实引擎、分包或动态加载的实际播放方式')
         if (media or web) and 'pause' not in s:
             notes.append('F11/F16/D12 未匹配 pause、suspend 或 stop，请复核暂停与静音处理')
+        if 'music' in s and (media or web or 'context' in s):
+            if not ('loop_enabled' in s or 'loop_boundary' in s):
+                notes.append('D12 音乐代码未匹配循环或接续线索，核实曲目是否应连续及跨循环听测')
+            if 'context' in s and 'resume_call' not in s:
+                notes.append('D12 未匹配 resume 调用，核实 Android 冷启动、首次允许的手势及恢复时声音')
         if self.skipped:
             notes.append('D12 代码扫描不完整，请复核超限或不可读文件')
         formats = '、'.join(f'{k} × {v}' for k, v in sorted(self.formats.items())) or '未识别独立音频'

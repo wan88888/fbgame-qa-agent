@@ -49,10 +49,11 @@ td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px sol
 <header id="top"><div><div class="top"><span class="label">FB-PREBUILD　/　研发首包自检　V1.7</span><span>$date　·　$mode</span></div>
 <h1>$game <span>$build</span></h1><div class="gate"><strong class="$tone">$gate</strong><span>$reason</span></div></div></header>
 <main><div class="metrics">$metrics</div><p class="note">$note</p>$timing</main>
-<nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#names">名称一致性</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
+<nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#names">名称一致性</a><a href="#scenarios">移动端与跨页面</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
 <main>
 <details id="summary"><summary>构建依据、验证范围与下一步</summary>$summary</details>
 <section id="names"><h2>游戏名称一致性专项</h2>$names</section>
+<section id="scenarios"><h2>移动端与跨页面回归</h2>$scenarios</section>
 <section id="issues"><h2>$issue_title</h2>
 <div class="toolbar">
 <input id="query" type="search" placeholder="搜索编号、模块、影响范围或文件" aria-label="搜索问题">

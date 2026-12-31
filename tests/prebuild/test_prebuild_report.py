@@ -33,6 +33,15 @@ def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复', game='演�
     source = source.replace('| 模拟验证 | | 待核验 |', '| 模拟验证 | 样例结果 | 待核验 |')
     source = source.replace('待研发核验', gate).replace('| 待核验 |', '| 通过 |')
     source = source.replace('| 游戏 | 演示项目 |', f'| 游戏 | {game} |')
+    # Synthetic report data only. Static ZIP runs must leave runtime cases open.
+    for scene, (parent, device) in report.SCENARIOS.items():
+        prefix = f'| {scene} | {parent} | 模拟验证 | '
+        if mode == '查 ZIP':
+            result = '仅静态检查，待补运行证据 | 待核验 |'
+            source = re.sub(r'^(\| ' + parent + r' \|.*)通过 \|$', r'\1待核验 |', source, flags=re.M)
+        else:
+            result = (device or '本地实测') + '｜测试用模拟证据 | 通过 |'
+        source = source.replace(prefix + '样例结果 | 通过 |', prefix + result)
     names = report.name_audit
     data = names.read_table(names.template(names.SLOTS))[1:]
     for row in data:
@@ -83,6 +92,15 @@ class TestReport(unittest.TestCase):
         self.assertEqual(report.read_source(legacy.encode())[1]['游戏'], '演示项目')
         with self.assertRaises(ValueError):
             report.parse(legacy)
+
+    def test_mobile_evidence_and_static_mode(self):
+        source = record(gate=report.READY).replace('未取得', self.sha)
+        for output in report.build(source, bundle=self.zip).values():
+            for scene in report.SCENARIOS:
+                self.assertIn(scene, output)
+        with self.assertRaisesRegex(ValueError, '缺iOS真机'):
+            report.parse(source.replace('iOS真机｜测试用模拟证据', '本地实测｜模拟长按', 1))
+        self.assertEqual(report.parse(record(mode='查 ZIP'))[-1]['D12'], '待核验')
 
     def test_name_evidence_blocks_release_even_with_no_open_bug(self):
         source = record(gate=report.READY).replace('未取得', self.sha)
