@@ -15,12 +15,12 @@ import zlib
 
 if __package__:
     from scripts.paths import REPORTS
-    from scripts.prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+    from scripts.prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, RECHECK, outcome
 else:
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     REPORTS = Path(__file__).resolve().parent
-    from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+    from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, RECHECK, outcome
 
 CONFLICT = '待核对'
 STATES = (FIXED, CHANGED, OPEN, BLOCKED, CONFLICT)
@@ -71,7 +71,7 @@ def milliseconds(value):
 
 def defect(code, title, level, status, refs, fields):
     check(re.fullmatch(r'BUG-\d{3,}', code) and title.strip(), '缺少问题编号或标题')
-    check(level in ('P0', 'P1', 'P2', 'P3') and status in STATES[:-1], '问题分级或状态错误')
+    check(level in ('P0', 'P1', 'P2', 'P3') and status in (*STATES[:-1], WITHDRAWN), '问题分级或状态错误')
     codes = re.split(r'[、，,\s]+', refs.strip())
     check(all(re.fullmatch(r'[FTHD]\d\d|L\d\.\d', k) for k in codes), '关联项格式错误')
     item = dict(id=code, title=title.strip(), level=level, state=status, refs=codes)
@@ -120,7 +120,11 @@ def parse(text):
     is_html = '<title>' in text[:1200] and '研发首包自检报告' in text[:1200]
     check(is_html or text.startswith('# 研发首包自检报告 · V1.'), '未识别为研发自检报告')
     meta, count, bugs, timed, times = html_report(text) if is_html else markdown(text)
-    check(len(bugs) == len({b['id'] for b in bugs}) == count, '缺陷总数与明细不一致或编号重复')
+    withdrawn = sum(b['state'] == WITHDRAWN for b in bugs)
+    check(len(bugs) == len({b['id'] for b in bugs}) == count + withdrawn, '缺陷总数与明细不一致或编号重复')
+    if withdrawn:
+        total = one(r'已撤销<strong>(\d+)</strong>' if is_html else r'^确认缺陷 .*?已撤销 (\d+)', text)
+        check(int(total) == withdrawn, '撤销总数与明细不一致')
     game, build, mode = (meta[k] for k in ('游戏', '构建', '模式'))
     # Early V1.6 reports allowed a localized date in the summary.
     for fmt in ('%Y-%m-%d', '%Y/%m/%d', '%Y年%m月%d日'):
@@ -155,7 +159,7 @@ def parse(text):
         if 'recheck' in b:
             check(mode == '只自检' and version17, '复验来源版本或模式不符')
         else:
-            check(b['state'] != BLOCKED and (mode not in ('只自检', '查 ZIP') or b['state'] == OPEN),
+            check(b['state'] not in (BLOCKED, WITHDRAWN) and (mode not in ('只自检', '查 ZIP') or b['state'] == OPEN),
                   '缺少只读复验依据')
     simulated = bool(re.search('模拟示例|模拟案例|非真实验收|样例数据', game + meta.get('首要原因', '')))
     run = re.search(r'<!-- FB-Prebuild-Run ([0-9a-f]{32}) -->', text)
@@ -247,6 +251,9 @@ def digest(runs, warnings):
             warnings.append(f"{current['game']} {current['id']} 同日状态冲突，缺少明确先后顺序")
         current['hits'] = len(history)
         latest.append(current)
+    # Withdraw only after resolving the latest status, or an older open row resurfaces.
+    withdrawn = [b for b in latest if b['state'] == WITHDRAWN]
+    latest = [b for b in latest if b['state'] != WITHDRAWN]
     latest.sort(key=lambda b: (b['state'] == FIXED, b['level'], b['game'], b['id']))
     games = []
     for game, rows in by_game.items():
@@ -273,7 +280,7 @@ def digest(runs, warnings):
         repeats.append(dict(code=code, title=title, games=names, count=len(items),
                             pending=sum(b['state'] != FIXED for b in items), tip=tip))
     repeats.sort(key=lambda t: (-len(t['games']), -t['pending'], -t['count'], t['code']))
-    return games, latest, repeats
+    return games, latest, repeats, withdrawn
 
 
 def span(ms):
@@ -297,13 +304,13 @@ def overview(paths, monday, demo=False):
     runs, stats, warnings = collect(paths, monday, demo)
     check(runs, '指定周没有可用报告。' + ' '.join(warnings[:4]) +
           f" 区间外 {stats['outside']} 份，示例与正式数据隔离 {stats['excluded']} 份。")
-    games, bugs, repeats = digest(runs, warnings)
+    games, bugs, repeats, withdrawn = digest(runs, warnings)
     samples = [r['times'][0] for r in runs if r['mode'] == '只自检' and r['start'] is not None]
     return dict(week=monday.strftime('%G-W%V'), monday=str(monday), sunday=str(monday+timedelta(days=6)),
                 demo=demo, runs=len(runs), counts=dict(Counter(b['state'] for b in bugs)),
                 sample_count=len(samples), median=median(samples) if samples else None,
                 untimed=sum(r['start'] is None for r in runs), files=dict(stats), warnings=warnings,
-                games=games, issues=bugs, repeats=repeats)
+                games=games, issues=bugs, repeats=repeats, withdrawn=withdrawn)
 
 
 def e(value):
@@ -350,7 +357,7 @@ def render(data):
                      for v in run['times']]
             remaining = str(run['coverage'].get('待核验', 0))
             run_rows.append(tr([label, e(run['build']), run['day'][5:], run['mode'],
-                                *times, str(len(run['bugs'])), remaining]))
+                                *times, str(sum(b['state'] != WITHDRAWN for b in run['bugs'])), remaining]))
     topics = []
     for item in repeats:
         code, total = item['code'], len(item['games'])
@@ -376,6 +383,8 @@ def render(data):
                f"跳过 {data['files'].get('outside',0)} 份区间外报告",
                f"隔离 {data['files'].get('excluded',0)} 份其他类型数据",
                f"{data['untimed']} 轮未计时"]
+    if data.get('withdrawn'):
+        quality.append(f"已撤销 {len(data['withdrawn'])} 项，不计入缺陷和修复统计")
     warnings = ''.join(f'<li>{e(w)}</li>' for w in data['warnings'])
     template = Template((REPORTS / 'prebuild_weekly.html').read_text(encoding='utf-8'))
     return template.substitute(

@@ -84,7 +84,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_missing_invalid_stale_and_duplicate_release_never_repaired(self):
         with patch.object(qa.kit, 'OUTPUT_DIR', self.root):
-            self.assertEqual(qa.release()[0], qa.WARN)
+            self.assertIn('使用仓库源码', qa.release())
             path = self.write(qa.kit.KIT_NAME, 'broken')
             with self.assertRaises(BadZipFile):
                 qa.release()
@@ -99,6 +99,8 @@ class RepositoryTests(unittest.TestCase):
             old = qa.kit.package(self.root / 'FB-Prebuild-V0.5.zip')
             self.assertEqual(qa.release()[0], qa.WARN)
             self.assertTrue(old.exists())
+            path.unlink()
+            self.assertEqual(qa.release()[0], qa.WARN)
 
     def test_sensitive_names(self):
         for name in ('config/.env', '.env.local', 'private.pem', 'foo/id_rsa', 'validation/game/secret',

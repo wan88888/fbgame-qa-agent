@@ -19,8 +19,8 @@ def sample(game, problems, mode='只自检', day='2026-12-15', hour=9, seconds=6
         blocks.append(detail)
         if status == report.OPEN:
             pending.add(code)
-    text = record('\n\n'.join(blocks), gate=report.HOLD if pending else report.WAIT, mode=mode)
-    text = text.replace('| 游戏 | 演示项目 |', f'| 游戏 | {game} |').replace('| 日期 | 2026-12-19 |', f'| 日期 | {day} |')
+    text = record('\n\n'.join(blocks), gate=report.HOLD if pending else report.WAIT, mode=mode, game=game)
+    text = text.replace('| 日期 | 2026-12-19 |', f'| 日期 | {day} |')
     text = text.replace('| 构建 | 演示项目 |', '| 构建 | B-016 |')
     if demo:
         text = text.replace('| 首要原因 | 演示项目 |', '| 首要原因 | 模拟示例 |')

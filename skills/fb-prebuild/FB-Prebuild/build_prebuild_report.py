@@ -16,14 +16,16 @@ from string import Template
 import sys
 
 if __package__:
+    from . import name_audit
     from .check_game_zip import inspect_bundle
-    from .prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+    from .prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, CLOSED, RECHECK, outcome
 else:
     # Keep the portable scripts usable under python -I in a read-only checkout.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import name_audit
     from check_game_zip import inspect_bundle
-    from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, RECHECK, outcome
+    from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, CLOSED, RECHECK, outcome
 
 TITLE = '# 研发首包自检报告 · V1.7'
 SUMMARY, BUGS, EXTRA = '摘要', '修复问题明细与影响范围', 'QA 独立补验'
@@ -79,16 +81,22 @@ def report_day(value):
     raise ValueError('日期无效，请填写真实日期 YYYY-MM-DD')
 
 
-def read_source(raw):
+def read_source(raw, *, include_withdrawn=False):
     source = raw.decode('utf-8-sig').replace('\r\n', '\n')
     if '\n## 实际耗时\n' in source:
         title = source.splitlines()[0]
         require(title in (TITLE, LEGACY) and '\n## 摘要\n' in source, '原报告格式不完整')
         source = title + '\n\n## 摘要\n' + source.split('\n## 摘要\n', 1)[1]
+        for old, key in (('修复建议', '修复内容'), ('拟检查或修改位置', '改动文件')):
+            source = source.replace('\n- ' + old + '｜', '\n- ' + key + '｜')
         for key in ('修复内容', '改动文件', '修后验证'):
             source = source.replace('\n- ' + field_label(key, True) + '｜', '\n- ' + key + '｜')
         source = source.replace('\n无独立补验项。\n', '\n').replace('\n' + EMPTY + '\n', '\n')
-    return parse(source)
+    sections, meta, bugs, extras, checks = parse(source, history=True)
+    # History needs the closing event. Repair consumers only receive actual defects.
+    if not include_withdrawn:
+        bugs = [b for b in bugs if b['状态'] != WITHDRAWN]
+    return sections, meta, bugs, extras, checks
 
 
 def repair_origin(path, ids):
@@ -96,7 +104,7 @@ def repair_origin(path, ids):
     require(path is not None and path.is_file(), '只修复须用 --source 指定原 PrebuildRecord.md 或 PrebuildReport.md')
     raw = path.read_bytes()
     _, meta, bugs, _, _ = read_source(raw)
-    eligible = {b['id']: b['title'] for b in bugs if b['状态'] != FIXED}
+    eligible = {b['id']: b['title'] for b in bugs if b['状态'] not in CLOSED}
     missing = sorted(set(ids) - eligible.keys())
     require(not missing, '原记录中不存在或已验证修复的编号 ' + '、'.join(missing))
     return dict(game=meta['游戏'], build=meta['构建'], sha256=hashlib.sha256(raw).hexdigest(),
@@ -148,7 +156,7 @@ def history_for(record, game, source=None, demo=False):
             if json.loads(clock.read_text(encoding='utf-8'))['events'][-1][0] != END:
                 require(not source, '指定的历史轮次尚未完成')
                 continue
-        _, meta, bugs, _, _ = read_source(raw)
+        _, meta, bugs, _, _ = read_source(raw, include_withdrawn=True)
         require(meta['游戏'] == game, '历史来源与游戏不符')
         simulated = bool(re.search('模拟示例|模拟案例|非真实验收|样例数据', game + meta['首要原因']))
         if simulated != demo:
@@ -187,11 +195,13 @@ def provenance(b):
 def seed_history(history):
     blocks = []
     for ident, old in history.items():
-        if old['状态'] == FIXED:
+        if old['状态'] in CLOSED:
             continue
         item = dict(old, 状态='自动判定', 新增回归='否', 修后验证='见本轮只读复验',
                     历史来源=provenance(old))
-        for k in ('修复内容', '改动文件', '未验证与限制', '负责人及下一步', *RECHECK[1:]):
+        # Preserve the original observation, never seed a diagnosis or test oracle.
+        for k in ('原因与依据', '修复内容', '改动文件', '直接影响', '间接影响', '风险依据',
+                  '未验证与限制', '负责人及下一步', *COMMON[2:], *RECHECK[1:]):
             item[k] = '待填写'
         blocks.append(f"### {ident} {old['title']}\n\n" +
                       '\n'.join(f'- {k}｜{item[k]}' for k in (*FIELDS, *COMMON, *RECHECK)))
@@ -239,7 +249,7 @@ def start_clock(record, mode, ids, origin=None, game=None, demo=False):
             if seeded:
                 contents = contents.replace('## ' + BUGS, '## ' + BUGS + '\n\n' + seeded, 1)
             highest = max((int(k[4:]) for k in history), default=0)
-            print(f'历史未关闭 {sum(b["状态"] != FIXED for b in history.values())} 项，新增从 BUG-{highest+1:03d} 开始')
+            print(f'历史未关闭 {sum(b["状态"] not in CLOSED for b in history.values())} 项，新增从 BUG-{highest+1:03d} 开始')
             for k, b in history.items():
                 print(k, b['title'], b['状态'], b['build'], b['day'])
     record.parent.mkdir(parents=True, exist_ok=True)
@@ -298,7 +308,7 @@ def validate_history(timer, meta, bugs):
         require(timer['history_game'] == meta['游戏'], '游戏名与复验来源不符')
         simulated = bool(re.search('模拟示例|模拟案例|非真实验收|样例数据', meta['游戏'] + meta['首要原因']))
         require(simulated == timer['demo'], '请隔离正式记录和模拟示例，示例启动时加 --demo')
-    pending = {k for k, b in prior.items() if b['状态'] != FIXED}
+    pending = {k for k, b in prior.items() if b['状态'] not in CLOSED}
     require(pending <= {b['id'] for b in bugs}, '遗漏历史未关闭编号，请逐项复验或说明受阻依据')
     highest = max((int(k[4:]) for k in prior), default=0)
     fresh = []
@@ -373,8 +383,7 @@ def timing_report(timer, meta, bugs):
     return md, html
 
 
-def cells(line):
-    return [x.strip().replace(r'\|', '|') for x in re.split(r'(?<!\\)\|', line[1:-1])]
+cells = name_audit.cells
 
 
 def rows(body):
@@ -386,7 +395,51 @@ def filled(value):
     return value.strip() not in ('', '-', '未知', '待填写', '待核对', '未验证', '待补', '待核验')
 
 
-def records(body, prefix):
+def valid_fix_evidence(value):
+    """Accept a labelled result or legacy prose. A failure scenario can be a passing test."""
+    label, sep, note = value.partition('｜')
+    if sep and label.strip() in ('通过', '失败', '受阻', '未通过', '未验证'):
+        if label.strip() != '通过':
+            return False
+        value = note.strip()
+    value = value.rstrip('。.!！ \t')
+    if not filled(value) or value in ('无', '无异常', '通过', '未', '待', '失败', '受阻'):
+        return False
+    if re.match(r'无(?:验证|复测|复验|证据)|未(?:执行|实跑|完成验证|验证|复测|复验|测试)|'
+                r'待(?:验证|复测|复验|测试|核验|复核)|无法(?:验证|复测|复验)', value):
+        return False
+    # Match an explicit negative verdict, not a scenario such as 验证失败后重试.
+    return not re.search(
+        r'(?:仍然?|依然)(?:重复扣费|重复扣款|有问题)|'
+        r'(?:未通过|不通过|未修复|(?:仍然?|依然)(?:失败|复现)|'
+        r'(?:^|原触发|验证|复验|复测|测试|回归)(?:失败|受阻|未执行))'
+        r'(?=$|[，。；：、,:;\s]|验证|复测|复验|测试)', value)
+
+
+def check_template_fields(sections, entries):
+    """Check template slots only. External follow-up prose may mention 待核对."""
+    placeholders = ('待填写', '待核对')
+    for name, body in sections.items():
+        if name == '每周复盘记录':
+            continue
+        for row in rows(body):
+            require(not any(cell in placeholders for cell in row), f'{name} 仍有模板占位')
+    for entry in entries:
+        require(entry['title'].strip() not in placeholders, f"{entry['id']} 标题仍有模板占位")
+    # The D02 name and source are the only free-standing placeholder in the template.
+    require(not re.search(r'^正式游戏名与同构建依据待填写(?:。|$)', sections['高频专项必检'], re.M),
+            'D02 正式游戏名与同构建依据仍有模板占位')
+
+
+def has_patch_detail(value):
+    # Reject explicit absence, not a scenario or file name such as 无填充 or 无障碍.ts.
+    value = value.strip().rstrip('。.!！')
+    return filled(value) and not re.match(
+        r'^(?:无(?:改动|修改|修复|变更|补丁|文件)?|未(?:修改|改动|改|修复|修|变更)|没有(?:修改|改动|修复|变更))'
+        r'(?=$|[，。；：、,:;｜\s（(]|任何|相关|代码|文件|工程|源码|内容|记录|本项)', value)
+
+
+def records(body, prefix, read_only=False):
     result = []
     require(not body or body.startswith('### '), f'{prefix} 请按模板逐项追加，无记录时留空')
     for block in re.split(r'^### ', body, flags=re.M):
@@ -405,6 +458,9 @@ def records(body, prefix):
                     f'{ident} 字段重复、空缺或格式错误，请核查 {key}')
             data[key] = value.strip()
         keys = set(COMMON + (FIELDS if prefix == 'BUG' else ['补验原因']))
+        if prefix == 'BUG' and read_only and '历史来源' not in data:
+            data.setdefault('修复内容', '未修改，见预期结果')
+            data.setdefault('改动文件', '未修改，见现象与修前证据')
         if prefix == 'BUG' and '历史来源' in data:
             keys.update(RECHECK)
             state = outcome(data)
@@ -415,26 +471,28 @@ def records(body, prefix):
         require(refs <= IDS, f'{ident} 检查编号错误 {refs - IDS}')
         require(data['QA优先级'] in ('高', '中', '低'), f'{ident} QA 优先级错误')
         if prefix == 'BUG':
-            require(data['状态'] in (FIXED, CHANGED, OPEN, BLOCKED) and data['等级'] in LEVELS
+            require(data['状态'] in (FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN) and data['等级'] in LEVELS
                     and data['新增回归'] in ('是', '否') and data['回归风险'] in ('高', '中', '低'),
                     f'{ident} 等级、状态、新增回归或风险错误')
             if data['状态'] in (FIXED, CHANGED):
-                require(not data['改动文件'].startswith(('无', '未改', '未修')) and
-                        not data['修复内容'].startswith(('无', '未改', '未修')), f'{ident} 缺补丁信息')
+                require(all(has_patch_detail(data[k]) for k in ('改动文件', '修复内容')), f'{ident} 缺补丁信息')
             if data['状态'] == FIXED:
-                require(not data['修后验证'].startswith(('无', '未', '待', '失败')),
-                        f'{ident} 缺修后验证')
+                require(valid_fix_evidence(data['修后验证']),
+                        f'{ident} 修后验证缺少依据或与已修复状态冲突')
         result.append(dict(data, id=ident, title=title, refs=refs))
     require(len({int(x['id'].split('-')[1]) for x in result}) == len(result), f'{prefix} 编号重复')
     return result
 
 
-def parse(source):
+def parse(source, *, history=False):
     parts = re.split(r'^## (.+)$', source, flags=re.M)
     require(parts[0].strip() in (TITLE, LEGACY), '请使用 V1.7 模板')
     sections = dict(zip(parts[1::2], (p.strip() for p in parts[2::2])))
     expected = [SUMMARY, BUGS, EXTRA, '高频专项必检', '项目与改动', '内部与历史必检',
                 '工程检查与回归', '发布核验', '每周复盘记录']
+    legacy = history and name_audit.SECTION not in sections
+    if not legacy:
+        expected.insert(4, name_audit.SECTION)
     require(list(sections) == expected and len(parts) == 2 * len(expected) + 1, '保留模板全部二级标题及原顺序')
     pairs = rows(sections[SUMMARY])[1:]
     require(all(len(r) == 2 and filled(r[1]) for r in pairs), '请补齐摘要，有缺口时写明具体原因')
@@ -444,18 +502,19 @@ def parse(source):
             '摘要字段缺失或重复')
     meta['日期'] = report_day(meta['日期'])
     sections[SUMMARY] = re.sub(r'(?m)^\|\s*日期\s*\|[^\n]*$', f"| 日期 | {meta['日期']} |", sections[SUMMARY])
-    require('### D02 名称记录' in sections['高频专项必检'], '缺 D02 名称记录')
-    names = rows(sections['高频专项必检'].split('### D02 名称记录')[1])[1:]
-    require(len(names) >= 9 and all(len(r) == 5 and filled(r[-1]) for r in names),
-            '请保留 D02 各位置，并说明证据或缺口')
+    if legacy:
+        require('### D02 名称记录' in sections['高频专项必检'], '缺 D02 名称记录')
+        names = rows(sections['高频专项必检'].split('### D02 名称记录')[1])[1:]
+        require(len(names) >= 9 and all(len(r) == 5 and filled(r[-1]) for r in names),
+                '请保留 D02 各位置，并说明证据或缺口')
     features = rows(sections['项目与改动'])[1:]
     require(features and all(len(r) == 5 and filled(r[0]) for r in features), '缺项目与改动范围')
     gate = meta['首包结论']
     require(gate in (HOLD, WAIT, READY) and meta['模式'] in MODES, '模式或结论错误')
-    bugs = records(sections[BUGS], 'BUG')
+    bugs = records(sections[BUGS], 'BUG', meta['模式'] in READ_ONLY)
     extras = records(sections[EXTRA], 'QA')
     for b in bugs:
-        if '历史来源' in b or b['状态'] == BLOCKED:
+        if '历史来源' in b or b['状态'] in (BLOCKED, WITHDRAWN):
             require(parts[0].strip() == TITLE and meta['模式'] == '只自检' and '历史来源' in b,
                     '只读复验字段仅供 V1.7 只自检使用')
     if meta['模式'] in READ_ONLY:
@@ -472,6 +531,18 @@ def parse(source):
             require(all(filled(row[i]) for i in evidence), f'{key} 缺依据，受阻须写明原因与补验方式')
             checks[key] = status
     require(set(checks) == IDS, f'缺少编号 {sorted(IDS - set(checks))}')
+    if not legacy:
+        sheet, failures, counts = name_audit.audit(name_audit.read_table(sections[name_audit.SECTION]), meta['游戏'])
+        sections[name_audit.SECTION] = sheet
+        for key in failures:
+            require(checks[key] == OPEN and gate == HOLD, f'名称专项 {key} 不通过，须标待修复、关联 BUG 并暂缓交测')
+        for key in ('F17', 'F18'):
+            if counts[name_audit.PENDING]:
+                require(checks[key] in (OPEN, '待核验') and gate != READY, f'名称专项还有本地缺口，{key} 不可放行')
+            elif counts[name_audit.EXTERNAL]:
+                require(checks[key] in (OPEN, '外部待验', '待核验'), f'名称专项还有平台缺口，{key} 不可记通过')
+            else:
+                require(checks[key] != '不适用', f'{key} 必须核对正式名')
     must_fix = {key for key, state in checks.items() if state == OPEN}
     pending = [b for b in bugs if b['状态'] == OPEN]
     require(must_fix <= set().union(*(b['refs'] for b in pending)), '待修复检查项缺关联的待修复 BUG')
@@ -483,13 +554,13 @@ def parse(source):
                     f"{b['id']} 缺复验证据，请在关联检查项标记缺口")
     if gate == READY:
         require(meta['模式'] != '只修复', '指定修复属于局部复验，不能放行整包。请记待研发核验或暂缓交测')
-        require(all(filled(r[2]) and filled(r[3]) or '外部待验' in r[-1] for r in names),
+        require(not legacy or all(filled(r[2]) and filled(r[3]) or '外部待验' in r[-1] for r in names),
                 '名称记录须分列 F17 和 F18 的结果，无法本地核对的在证据列说明外部待验')
-        require(meta['模式'] != '查 ZIP' and all(b['状态'] == FIXED for b in bugs)
+        require(meta['模式'] != '查 ZIP' and all(b['状态'] in CLOSED for b in bugs)
                 and '待核验' not in checks.values(), '仅查 ZIP、已改未验证、无法复验或缺本地验证，不能交测')
         require(re.fullmatch(r'[a-fA-F0-9]{64}', meta['ZIP SHA-256']), '缺最终 ZIP SHA-256')
-        require(not any(x in source.split('## 每周复盘记录')[0] for x in ('待填写', '待核对')), '仍有模板占位')
-    bugs.sort(key=lambda b: (b['状态'] == FIXED, b['等级'], b['id']))
+        check_template_fields(sections, bugs + extras)
+    bugs.sort(key=lambda b: (b['状态'] in CLOSED, b['等级'], b['id']))
     return sections, meta, bugs, extras, checks
 
 
@@ -560,7 +631,7 @@ def table_html(body):
 
 def field_label(key, read_only):
     if read_only:
-        return {'修复内容': '修复建议', '改动文件': '拟检查或修改位置', '修后验证': '复验安排'}.get(key, key)
+        return {'修复内容': '验收目标', '改动文件': '排查线索', '修后验证': '复验安排'}.get(key, key)
     return key
 
 
@@ -572,12 +643,14 @@ def card(item, keys=None, read_only=False):
     if not qa:
         keys = ['模块', '关联项', '回归风险', '风险依据', '直接影响', '间接影响', '现象与修前证据',
                 '原因与依据', '修复内容', '改动文件', '修后验证', '未验证与限制', '新增回归', '负责人及下一步']
+        if read_only:
+            keys.extend(COMMON[2:])
         if '历史来源' in b:
             keys = ['历史来源', *RECHECK[1:], *keys]
     details = ''.join(f'<div><dt>{field_label(k, read_only and "历史来源" not in b)}</dt><dd>{b[k]}</dd></div>' for k in keys)
     anchor = ('qa-' if qa else '') + b['id']
     link = ''
-    if '状态' in b:
+    if '状态' in b and b['状态'] != WITHDRAWN:
         target, text = (b['id'], '查看修复') if qa else ('qa-' + b['id'], '查看回归')
         link = f'<a href="#{target}">{text} ↗</a>'
     state = b.get('状态', '')
@@ -586,18 +659,31 @@ def card(item, keys=None, read_only=False):
 <dl>{details}</dl>{link}</details>'''
 
 
-def verify_zip(meta, bundle):
+def verify_zip(meta, bundle, sheet=None):
     expected = meta['ZIP SHA-256'].lower()
     if bundle is None:
         require(meta['首包结论'] != READY and expected == '未取得',
                 '记录了 ZIP 摘要或申请交测，须用 --zip 指定实际游戏 ZIP。无包时填未取得并暂缓或待核验')
+        if sheet:
+            require(all(r[4] in (name_audit.PENDING, name_audit.NA)
+                        for r in name_audit.read_table(sheet)[1:] if r[0] == name_audit.PACKED),
+                    '未取得 ZIP，封包后名称只能标待核验或有据不适用')
         return '未提供候选 ZIP，未核对实际文件。'
     require(bundle.is_file() and bundle.suffix.lower() == '.zip', '请提供实际存在的游戏 ZIP')
-    result = inspect_bundle(bundle)
+    result = inspect_bundle(bundle, game_name=meta.get('游戏'))
     require(result['sha256'] and result['sha256'] == expected,
             '实际 ZIP 的 SHA-256 与记录不符，请重新核实构建和实测证据')
     require(not result['errors'] or meta['首包结论'] == HOLD,
             '实际 ZIP 校验失败，须暂缓交测。请查看 check_game_zip.py 输出')
+    if sheet:
+        records = name_audit.read_table(sheet)[1:]
+        for slot, actual in [('上传 ZIP 文件名', bundle.name), *[('包内 HTML 标题', t) for t in result['titles']]]:
+            entries = [r for r in records if r[1] == slot]
+            index = 2 if slot == '上传 ZIP 文件名' else 4
+            expected_text = actual if index == 2 else (f'「{actual}」' if actual.strip() else name_audit.BLANK)
+            require(any(r[index] == expected_text or (r[4] == '待核验' and meta['首包结论'] != READY)
+                        for r in entries),
+                    f'名称专项 {slot} 请记录实际值「{actual}」')
     audio = result['audio']
     note = audio['summary'] + ''.join(item + '。' for item in audio['review'])
     if result['errors']:
@@ -609,27 +695,34 @@ def verify_zip(meta, bundle):
 
 def build(source, timer=None, bundle=None):
     parsed = parse(source)
-    return render(parsed, timer, verify_zip(parsed[1], bundle))
+    return render(parsed, timer, verify_zip(parsed[1], bundle, parsed[0][name_audit.SECTION]))
 
 
 def render(parsed, timer, receipt):
     sections, meta, bugs, extras, checks = parsed
-    groups = qa_groups(bugs, extras)
+    confirmed = [b for b in bugs if b['状态'] != WITHDRAWN]
+    groups = qa_groups(confirmed, extras)
     read_only = meta['模式'] in READ_ONLY
     timing, clock_html = timing_report(timer, meta, bugs)
     timing += '\n\n' + receipt
     clock_html += '<p class="note">' + esc(receipt) + '</p>'
     qa = qa_markdown(meta, groups) + '\n' + timing + '\n'
+    names = sections[name_audit.SECTION]
+    qa += '\n## ' + name_audit.SECTION + '\n\n' + names + '\n'
     counts = Counter(b['状态'] for b in bugs)
-    severity = '　'.join(f"{k} {sum(b['等级']==k for b in bugs)}" for k in LEVELS)
-    unclosed = '、'.join(b['id'] for b in bugs if b['状态'] != FIXED) or '无'
+    severity = '　'.join(f"{k} {sum(b['等级']==k for b in confirmed)}" for k in LEVELS)
+    unclosed = '、'.join(b['id'] for b in bugs if b['状态'] not in CLOSED) or '无'
     new = sum(b['新增回归'] == '是' for b in bugs)
-    risk = sum(b['回归风险'] == '高' for b in bugs)
-    overview = [('确认缺陷', len(bugs)), (FIXED, counts[FIXED]), (CHANGED, counts[CHANGED]),
+    risk = sum(b['回归风险'] == '高' for b in confirmed)
+    overview = [('确认缺陷', len(confirmed)), (FIXED, counts[FIXED]), (CHANGED, counts[CHANGED]),
                 (OPEN, counts[OPEN]), (BLOCKED, counts[BLOCKED]), ('独立补验', len(extras))]
+    if counts[WITHDRAWN]:
+        overview.append((WITHDRAWN, counts[WITHDRAWN]))
     stats = '　'.join(f'{k} {v}' for k, v in overview)
     distribution = '　'.join(f'{k} {v}' for k, v in Counter(checks.values()).items())
     note = f'{severity}　高风险 {risk}　新增回归 {new}　未关闭编号 {unclosed}'
+    if read_only:
+        note += '　依据现行规则核对可观察结果。历史标题、待核假设和排查线索不授权修改。'
     report = [TITLE, NOTICE, f"**{meta['首包结论']}**　{meta['首要原因']}", stats, note,
               '106 项本地判定　' + distribution, timing]
     for name, body in sections.items():
@@ -650,11 +743,11 @@ def render(parsed, timer, receipt):
         reason=esc(meta['首要原因']), notice=NOTICE, note=note, distribution=distribution,
         metrics=''.join(f'<div>{k}<strong>{v}</strong></div>' for k, v in overview),
         index=''.join(f'''<a href="#{b['id']}">{b['id']} · {esc(b['title'])}</a>''' for b in bugs),
-        summary=table_html(sections[SUMMARY]), issues=''.join(card(b, read_only=read_only) for b in bugs) or f'<p>{EMPTY}</p>',
+        names=table_html(names), summary=table_html(sections[SUMMARY]), issues=''.join(card(b, read_only=read_only) for b in bugs) or f'<p>{EMPTY}</p>',
         qa=''.join(f'<h3>{name} · {len(group)}</h3>' + ''.join(card(b, keys) for b, keys in group)
                    for name, group in groups.items()),
         evidence=''.join(f'<details><summary>{name}</summary>{table_html(body)}</details>'
-                         for name, body in sections.items() if name not in (SUMMARY, BUGS, EXTRA)))
+                         for name, body in sections.items() if name not in (SUMMARY, BUGS, EXTRA, name_audit.SECTION)))
     return {'PrebuildReport.md': '\n\n'.join(report)+'\n', 'QARegression.md': qa, 'PrebuildReport.html': page}
 
 
@@ -706,7 +799,7 @@ def generate(record, bundle=None):
     source = record.read_text(encoding='utf-8-sig')
     parsed = parse(source)
     _, meta, bugs, _, checks = parsed
-    receipt = verify_zip(meta, bundle)
+    receipt = verify_zip(meta, bundle, parsed[0][name_audit.SECTION])
     if timer is not None and timer['events'][-1][0] == END:
         require((timer['game'], timer['build']) == (meta['游戏'], meta['构建']), '其他游戏或构建请另起一轮')
         require(timer.get('zip_sha256', meta['ZIP SHA-256']) == meta['ZIP SHA-256'],

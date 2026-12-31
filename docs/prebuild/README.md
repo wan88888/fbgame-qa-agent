@@ -8,7 +8,9 @@
 
 维护自检工具时可直接说 **检查自检工具同步状态**、**同步研发仓库自检工具到本地** 或 **同步自检工具到研发仓库**。见[本地双向同步和冲突处理](../../scripts/PrebuildSync.md)。
 
-将[研发通用 Checklist V1.7](../../skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md) 工具包解压到游戏源码根目录，保留 `FB-Prebuild/`，向工程 AI 发送 **按 FB-Prebuild/AGENTS.md 只自检**。保留原 `FB-Prebuild-Reports/`。研发手动修复后重发同一指令，自动关联同名游戏的历史未关闭缺陷，按原编号只读复验并继续完整自检。指定修复与已有 ZIP 核对见[研发使用说明](../../skills/fb-prebuild/FB-Prebuild/README.md)。维护者可按[打包说明](../../scripts/README.md#研发自检工具包与报告)在本地生成分发包。
+默认通过仓库内的 FB-Prebuild 技能按[研发通用 Checklist V1.7](../../skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md)对指定游戏只自检。日常使用无需分发 ZIP。保留原 `FB-Prebuild-Reports/`。研发手动修复后重发同一指令，自动关联同名游戏的历史未关闭缺陷，按原编号只读复验并继续完整自检。指定修复与已有 ZIP 核对见[研发使用说明](../../skills/fb-prebuild/FB-Prebuild/README.md)。维护者可按[打包说明](../../scripts/README.md#研发自检工具包与报告)在本地生成分发包。
+
+仅核名时可用[打包前名称预检](../../skills/fb-prebuild/FB-Prebuild/README.md#打包前单独核名)。完整自检在[游戏名称一致性专项](../../skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#游戏名称一致性专项)按打包前、封包后、平台端逐图记录，沿用 D02、F17、F18。脚本比较实读文本，不能代替查看图片。
 
 工程 AI 按[执行入口](../../skills/fb-prebuild/FB-Prebuild/AGENTS.md)填写一份[记录](../../skills/fb-prebuild/FB-Prebuild/PrebuildReport.template.md)，生成修复及影响明细、QA 重点回归清单、可搜索和打印的离线 HTML。工具包、报告和证据全部放在发布目录外。
 
@@ -22,8 +24,8 @@
 
 | 场景 | 本机位置与操作 |
 |---|---|
-| 发给研发 | 取 `validation/prebuild-pilot/` 下唯一的最新版 FB-Prebuild ZIP。缺包时在 QA 根目录执行 `python3 -B scripts/build_prebuild_kit.py` |
-| 更新后的检查 | 先用“检查 QA 仓库健康状态”核对本地包和源码。打包前确认同步方向，不能从 ZIP 反向覆盖源码 |
+| 发给研发 | 默认执行“同步自检工具到研发仓库”。仅明确需要离线分发时生成 ZIP，解压到工程后发送 **按 FB-Prebuild/AGENTS.md 只自检** |
+| 更新后的检查 | 先用“检查 QA 仓库健康状态”核对源码与同步状态。有离线包时另查内容一致性，不能从 ZIP 反向覆盖源码 |
 | 收报告 | 取脱敏提交版，每轮一份。首轮与人工独立二测均定稿后再对照具体问题 |
 | 查历史 | 本机旧清单、旧版试用说明和缺陷收集分析位于 `validation/prebuild-pilot/history/`。仅供内部追溯，不作为当前分发或验收依据 |
 

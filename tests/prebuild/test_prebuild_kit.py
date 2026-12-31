@@ -8,6 +8,19 @@ from zipfile import ZipFile
 from scripts import build_prebuild_kit as kit
 
 
+class TestPrebuildSyncRules(unittest.TestCase):
+    def test_qa_entries_follow_project_concurrency_requirements(self):
+        skill = (kit.ROOT / kit.SKILL / 'SKILL.md').read_text(encoding='utf-8')
+        standalone = kit.file_bytes('AGENTS.md').decode('utf-8')
+        for name, entry in [('skill', skill), ('standalone', standalone)]:
+            with self.subTest(entry=name):
+                self.assertIn('冷启动', entry)
+                self.assertIn('并发风险单列', entry)
+                self.assertIn('只有项目明确要求互斥时，才验证末次额度只能成功使用一次', entry)
+                self.assertNotIn('本包要求末次额度互斥', entry)
+                self.assertNotIn('双端争用末次额度仅一次成功', entry)
+
+
 class TestPrebuildKit(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -77,7 +90,7 @@ class TestPrebuildKit(unittest.TestCase):
         tool = self.root / 'FB-Prebuild'
         self.assertFalse((tool / 'test_game_audio.py').exists())
         entry = (tool / 'AGENTS.md').read_text(encoding='utf-8')
-        for phrase in ('仅一次成功', 'regression.md', 'check_refs.py', 'check_game_audio.py'):
+        for phrase in ('regression.md', 'check_refs.py', 'check_game_audio.py'):
             self.assertIn(phrase, entry)
         (tool / 'test_game_audio.py').write_bytes((kit.ROOT / kit.SKILL / 'FB-Prebuild/test_game_audio.py').read_bytes())
         result = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'test_game_audio'],

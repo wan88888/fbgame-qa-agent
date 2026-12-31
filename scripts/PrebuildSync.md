@@ -5,7 +5,7 @@
 | 直接发给 Codex | 执行范围 |
 |---|---|
 | 检查自检工具同步状态 | 只读对比共享源码、上次对齐的 SHA-256 和本地仓库状态 |
-| 同步研发仓库自检工具到本地 | 研发 → QA，保留 QA 独立要求，测试通过后更新 QA 分发 ZIP |
+| 同步研发仓库自检工具到本地 | 研发 → QA，保留 QA 独立要求，测试通过后核对基线 |
 | 同步自检工具到研发仓库 | QA → 研发，只写入本地技能目录中的对应文件，并在 QA 记下新的共同摘要 |
 
 ## 初始基线
@@ -14,17 +14,18 @@
 
 ## 目录和分发范围
 
-两个仓库均使用 `skills/fb-prebuild/`，12 份共享源码按相同的相对路径比对。共享清单见[打包脚本的 SHARED](prebuild/build_prebuild_kit.py)。新增文件要先核对两端用途，避免将本地文件误分发。
+两个仓库均使用 `skills/fb-prebuild/`，13 份共享源码按相同的相对路径比对。共享清单见[打包脚本的 SHARED](prebuild/build_prebuild_kit.py)。新增文件要先核对两端用途，避免将本地文件误分发。
 
 | 技能目录内的路径 | 同步范围 | QA 分发 ZIP |
 |---|---|---|
 | `FB-Prebuild/AGENTS.md` | 共享 | 加入 [QA 补充要求](PrebuildStandalone.md)后分发 |
 | `FB-Prebuild/test_game_audio.py` | 共享 | 仅维护者测试 |
+| `FB-Prebuild/name_audit.py` | 共享 | 名称专项及报告生成依赖，保留原路径 |
 | `FB-Prebuild/` 其余 8 份清单、说明、模板及脚本 | 共享 | 在原路径分发 |
 | `check_refs.py`、`regression.md` | 共享 | 放入 ZIP 的 FB-Prebuild 目录 |
 | `SKILL.md`、`agents/openai.yaml` | 两端各自维护 | 不分发 |
 
-[QA 入口](../skills/fb-prebuild/SKILL.md) 独立于研发制作流程。QA 的兼容脚本、周报、打包脚本、玩家页规范、项目 AGENTS.md 及 validation 记录均不参与同步。独立包中按原要求核对双端争用末次额度只成功一次，和 T10 上传后双向冷启动验收分别记录。打包会拼接入口，不从 ZIP 反向覆盖共享源码。
+[QA 入口](../skills/fb-prebuild/SKILL.md) 独立于研发制作流程。QA 的兼容脚本、周报、打包脚本、玩家页规范、项目 AGENTS.md 及 validation 记录均不参与同步。QA 入口和独立包沿用共享清单的云存档规则。T10 核对上传确认和双向冷启动读档，并发风险单列。只有项目明确要求互斥时，才验证末次额度只能成功使用一次。打包会拼接入口，不从 ZIP 反向覆盖共享源码。
 
 ## 执行步骤
 
@@ -37,7 +38,7 @@ python3 -B scripts/sync_prebuild.py from-dev --apply
 python3 -B scripts/sync_prebuild.py to-dev --apply
 ```
 
-4. 再运行 status、两边的 `git diff --check`、团队保护校验和 `python3 -B -m unittest discover -s tests -p 'test_*.py'`。涉及研发副本时，在其 `skills/fb-prebuild/FB-Prebuild/` 下执行 `python3 -B -m unittest test_game_audio`。先核对源码再运行。QA 工具更新后按[打包流程](README.md#研发自检工具包与报告)执行 `python3 -B scripts/build_prebuild_kit.py` 并核验产物。测试失败须说明已写入的内容，修正后复测，不把摘要对齐当作测试通过。交付列明方向、修改和保留文件、待核项、基线与测试结果。无单独授权不暂存、不提交、不推送、不开 PR。
+4. 再运行 status、两边的 `git diff --check`、团队保护校验和 `python3 -B -m unittest discover -s tests -p 'test_*.py'`。涉及研发副本时，在其 `skills/fb-prebuild/FB-Prebuild/` 下执行 `python3 -B -m unittest test_game_audio`。先核对源码再运行。仓库更新与同步不生成分发包，也不依赖 ZIP。仅明确需要离线分发时按[打包流程](README.md#研发自检工具包与报告)另行处理。测试失败须说明已写入的内容，修正后复测，不把摘要对齐当作测试通过。交付列明方向、修改和保留文件、待核项、基线与测试结果。无单独授权不暂存、不提交、不推送、不开 PR。
 
 ## 变更和冲突
 

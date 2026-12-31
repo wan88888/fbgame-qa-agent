@@ -24,29 +24,39 @@ BUG = BUG.replace('是/否', '否').replace('高/中/低', '中')
 QA = QA.replace('高/中/低', '高')
 
 
-def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复'):
+def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复', game='演示项目'):
     source = TEMPLATE.replace('| 模式 | 只自检 |', f'| 模式 | {mode} |')
     source = source.replace('| 日期 | 待填写 |', '| 日期 | 2026-12-19 |')
     source = source.replace('待填写', '演示项目')
     source = source.replace('待核对', '测试依据').replace('未验证', '模拟验证')
-    source = source.replace('| | 模拟验证 | 模拟验证 | |', '| 原文 | 模拟验证 | 模拟验证 | 位置依据 |')
     source = source.replace('| 模拟验证 | | |', '| 模拟验证 | D01 记录 | 无 |')
     source = source.replace('| 模拟验证 | | 待核验 |', '| 模拟验证 | 样例结果 | 待核验 |')
     source = source.replace('待研发核验', gate).replace('| 待核验 |', '| 通过 |')
+    source = source.replace('| 游戏 | 演示项目 |', f'| 游戏 | {game} |')
+    names = report.name_audit
+    data = names.read_table(names.template(names.SLOTS))[1:]
+    for row in data:
+        item = game + '.zip' if row[1] == '上传 ZIP 文件名' else 'fixture/' + row[1]
+        row[2:6] = [item, 'zh', f'「{game}」', '位置依据']
+        if row[0] == names.PACKED and gate != report.READY:
+            row[4:6] = [names.PENDING, '尚无候选包']
+    if gate != report.READY:
+        source = re.sub(r'^(\| F1[78] [^\n]+)通过 \|$', r'\1待核验 |', source, flags=re.M)
+    source = source[:source.index('| 阶段 |')] + names.table(data) + '\n\n' + source[source.index('## 项目与改动'):]
     return source.replace('## 修复问题明细与影响范围', '## 修复问题明细与影响范围\n\n' + bugs).replace(
         '## QA 独立补验', '## QA 独立补验\n\n' + qa)
 
 
-def game_zip(folder):
-    path = Path(folder) / '演示项目.zip'
+def game_zip(folder, game='演示项目'):
+    path = Path(folder) / (game + '.zip')
     with ZipFile(path, 'w') as archive:
         archive.writestr('index.html', '<script src="https://connect.facebook.net/en_US/fbinstant.8.0.js"></script>')
         archive.writestr('fbapp-config.json', '{"instant_games":{"navigation_menu_version":"NAV_BAR"}}')
     return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def original():
-    source = record(BUG.replace(report.FIXED, report.OPEN), gate=report.HOLD, mode='只自检')
+def original(game="演示项目"):
+    source = record(BUG.replace(report.FIXED, report.OPEN), gate=report.HOLD, mode='只自检', game=game)
     return re.sub(r'(\| F11 [^\n]+)通过 \|', r'\1待修复 |', source)
 
 
@@ -57,6 +67,37 @@ class TestReport(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.zip, self.sha = game_zip(self.folder)
 
+
+    def test_name_audit_in_all_reports_and_legacy_sources(self):
+        names = report.name_audit
+        start = TEMPLATE.index('| 阶段 |')
+        self.assertEqual(TEMPLATE[start:TEMPLATE.index('## 项目与改动')].strip(),
+                         names.template(names.SLOTS))
+        source = record(gate=report.READY, mode='只自检').replace('未取得', self.sha)
+        for document in report.build(source, bundle=self.zip).values():
+            self.assertIn(names.SECTION, document)
+            self.assertIn('专项结论　通过', document)
+            self.assertIn('真实分享预览', document)
+        legacy = (source.split('## ' + names.SECTION)[0] + '### D02 名称记录\n'
+                  + '| 位置 | 语言 | 通过 | 一致 | 同构建核验 |\n' * 10 + source[source.index('## 项目与改动'):])
+        self.assertEqual(report.read_source(legacy.encode())[1]['游戏'], '演示项目')
+        with self.assertRaises(ValueError):
+            report.parse(legacy)
+
+    def test_name_evidence_blocks_release_even_with_no_open_bug(self):
+        source = record(gate=report.READY).replace('未取得', self.sha)
+        for raw, why in [('「旧标题」', 'F18'), ('无字标', 'F18'), ('待核验', '本地缺口')]:
+            wrong = source.replace('fixture/分享图 | zh | 「演示项目」', 'fixture/分享图 | zh | ' + raw)
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, why):
+                report.build(wrong, bundle=self.zip)
+        with self.assertRaisesRegex(ValueError, 'F17'):
+            report.parse(source.replace('演示项目', '演示项目！'))
+        with ZipFile(self.zip, 'w') as archive:
+            archive.writestr('index.html', '<title>旧版</title>')
+            archive.writestr('fbapp-config.json', '{"instant_games":{"navigation_menu_version":"NAV_BAR"}}')
+        sha = hashlib.sha256(self.zip.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, '包内 HTML 标题'):
+            report.build(source.replace(self.sha, sha), bundle=self.zip)
 
     def test_zero_with_pending_device(self):
         source = record(qa=QA, gate=report.READY).replace('| 通过 |', '| 外部待验 |', 1)
@@ -86,6 +127,83 @@ class TestReport(unittest.TestCase):
         self.assertIn('待修复 1', report.build(source)['PrebuildReport.md'])
         with self.assertRaises(ValueError):
             report.build(source.replace(report.HOLD, report.WAIT))
+
+    def test_read_only_does_not_require_a_proposed_patch(self):
+        source = re.sub(r'^- (修复内容|改动文件)｜.*\n', '', original(), flags=re.M)
+        docs = report.build(source)
+        for key in ('PrebuildReport.md', 'PrebuildReport.html'):
+            self.assertIn('验收目标', docs[key])
+            self.assertIn('排查线索', docs[key])
+            self.assertIn('预期结果', docs[key])
+            self.assertNotIn('修复建议', docs[key])
+            self.assertNotIn('拟检查或修改位置', docs[key])
+        md = docs['PrebuildReport.md']
+        legacy = md.replace('验收目标', '修复建议').replace('排查线索', '拟检查或修改位置')
+        for body in (md, legacy, source):
+            self.assertEqual(report.read_source(body.encode())[2][0]['状态'], report.OPEN)
+        with self.assertRaises(ValueError):
+            report.parse(record(re.sub(r'^- 改动文件｜.*\n', '', BUG, flags=re.M)))
+
+    def test_patch_description_not_confused_with_no_change(self):
+        for state in (report.FIXED, report.CHANGED):
+            issue = BUG.replace(report.FIXED, state)
+            issue = re.sub('修复内容｜.*', '修复内容｜无填充时恢复按钮并显示正确提示', issue)
+            issue = re.sub('改动文件｜.*', '改动文件｜无障碍.ts', issue)
+            self.assertEqual(report.parse(record(issue))[2][0]['状态'], state)
+            for field in ('修复内容', '改动文件'):
+                for missing in ('无', '无改动', '无修改。', '未修改，待确认', '未修复', '没有修改代码'):
+                    with self.subTest(field=field, value=missing), self.assertRaisesRegex(ValueError, '缺补丁'):
+                        report.parse(record(re.sub(field+'｜.*', field+'｜'+missing, issue)))
+
+    def test_repair_scenarios_are_not_failure_labels(self):
+        for evidence in (
+            '无填充时重试提示正常，库存不变，有填充时只发一次',
+            '失败后重试成功，余额从 100 降至 90，重试只扣一次',
+            '验证失败后重试正常，奖励仅发一次',
+            '未登录时不发奖，登录后正常到账',
+            '待机后恢复正常，重复扣费未复现',
+            '通过｜A1 无填充时零发奖，A2 完播只发一次',
+        ):
+            with self.subTest(evidence=evidence):
+                bug = re.sub('修后验证｜.*', '修后验证｜' + evidence, BUG)
+                source = record(bug, gate=report.READY).replace('未取得', self.sha)
+                outputs = report.build(source, bundle=self.zip)
+                self.assertIn(evidence, outputs['PrebuildReport.md'])
+                self.assertEqual(report.read_source(outputs['PrebuildReport.md'].encode())[2][0]['状态'],
+                                 report.FIXED)
+
+    def test_fixed_rejects_missing_or_contradictory_verification(self):
+        for evidence in (
+            '无', '未执行复测', '待验证', '失败', '复验未通过', '已复测，原触发仍失败，仍重复扣费',
+            '未完成验证', '未通过验证', '待复核', '无。', '原触发失败，仍扣费',
+            '已复测，仍重复扣费', '失败｜A1 仍扣两次', '受阻｜缺测试环境', '通过｜', '通过｜未执行',
+        ):
+            with self.subTest(evidence=evidence):
+                bug = re.sub('修后验证｜.*', '修后验证｜' + evidence, BUG)
+                with self.assertRaisesRegex(ValueError, 'BUG-001.*修后验证'):
+                    report.parse(record(bug))
+
+    def test_ready_allows_external_followup_in_complete_fields(self):
+        note = '运营待核对同构建主页名称，游戏内已核实'
+        qa = re.sub('补验原因｜.*', '补验原因｜' + note, QA)
+        source = record(qa=qa, gate=report.READY).replace('未取得', self.sha)
+        source = source.replace('| 通过 |', '| 外部待验 |', 1)
+        source = source.replace('位置依据', '游戏内已核实，待填写后台回执')
+        self.assertIn(note, report.build(source, bundle=self.zip)['PrebuildReport.md'])
+
+    def test_ready_still_rejects_unfilled_template_fields(self):
+        ok = record(qa=QA, gate=report.READY).replace('未取得', self.sha)
+        for before, after in (
+            ('| 游戏 | 演示项目 |', '| 游戏 | 待填写 |'),
+            ('位置依据', '待填写'),
+            ('| 演示项目 | | | | |', '| 演示项目 | 待核对 | | | |'),
+            ('QA-001 独立补验标题', 'QA-001 待填写'),
+            ('补验原因｜已核范围、缺什么真实环境和证据', '补验原因｜待核对'),
+        ):
+            with self.subTest(field=before):
+                self.assertIn(before, ok)
+                with self.assertRaises(ValueError):
+                    report.parse(ok.replace(before, after))
 
     def test_fail_closed(self):
         ok = record(BUG, QA, report.READY).replace('未取得', self.sha)
@@ -193,7 +311,7 @@ class TestReport(unittest.TestCase):
         def submit(run, game='星港拼图', build='1.2.0', day='2026年12月19日', mode='只自检'):
             path = root / '项目' / run / 'PrebuildRecord.md'
             path.parent.mkdir(parents=True, exist_ok=True)
-            text = record(mode=mode).replace('| 游戏 | 演示项目 |', f'| 游戏 | {game} |')
+            text = record(mode=mode, game=game)
             text = text.replace('| 构建 | 演示项目 |', f'| 构建 | {build} |').replace('2026-12-19', day)
             path.write_text(text, encoding='utf-8')
             with redirect_stdout(StringIO()):

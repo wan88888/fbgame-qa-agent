@@ -70,6 +70,11 @@ def parse(text, html, meta):
         check(set(issue["refs"]) <= reporter.IDS and flag in ("是", "否"), "问题关联无效")
         issue["new"] = flag == "是"
     common = ("现象与修前证据", "原因与依据", "修复内容", "改动文件", "修后验证", "修复建议", "直接影响", "间接影响")
+    if any("验收目标" in fields for fields in details.values()):
+        common += ("验收目标", "排查线索")
+    if any(b["state"] == reporter.WITHDRAWN for b in item["bugs"]):
+        common += reporter.RECHECK
+        item["bugs"] = [b for b in item["bugs"] if b["state"] != reporter.WITHDRAWN]
     changes = {ident: {k: fields.get(k) for k in common} for ident, fields in details.items()}
     evidence = fingerprint([proof, changes, {k: v for k, v in meta.items() if k not in ("---", "核对项")}])
     item.update(checks=checks, gate=gate, package=digest, evidence=evidence)

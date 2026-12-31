@@ -81,10 +81,11 @@ def check_name(value, field, expected, errors, review):
         review.append(f'F18 {field}与指定游戏名不完全相同，核对原文及命名规则')
 
 
-def validate_entry(html, names, review, errors, game_name):
+def validate_entry(html, names, review, errors, game_name, titles):
     page = EntryPage()
     page.feed(html)
     page.close()
+    titles.extend(page.titles)
     for title in page.titles:
         check_name(title, 'index.html 标题', game_name, errors, review)
     base = urljoin('https://candidate.invalid/index.html', page.base or '')
@@ -147,7 +148,7 @@ def compare_dir(root, packed, errors):
 def inspect_bundle(path, tested_dir=None, game_name=None):
     errors, review = [], []
     result = dict(file=path.name, bytes=None, sha256=None, files=0, compared=False,
-                  errors=errors, review=review)
+                  errors=errors, review=review, titles=[])
     packed = {}
     audio = AudioScan()
     check_name(path.stem, 'ZIP 文件名', game_name, errors, review)
@@ -177,6 +178,7 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
                                  'PrebuildReport.md', 'PrebuildReport.template.md',
                                  'FB-Prebuild', 'FB-Prebuild-Reports', 'PrebuildRecord.md',
                                  'PrebuildTiming.json', 'QARegression.md', 'PrebuildReport.html', 'prebuild_report.html',
+                                 'name_audit.py', 'name-review.md', 'name-result.md',
                                  'build_prebuild_report.py', 'prebuild_recheck.py', 'check_game_audio.py', 'test_game_audio.py', 'check_game_zip.py') for p in name.split('/'))):
                         review.append('检查是否混入非发布文件：' + name)
                     with archive.open(item) as stream:
@@ -192,7 +194,7 @@ def inspect_bundle(path, tested_dir=None, game_name=None):
                     else:
                         html = archive.read(key).decode('utf-8-sig')
                         if html.strip():
-                            validate_entry(html, packed, review, errors, game_name)
+                            validate_entry(html, packed, review, errors, game_name, result['titles'])
                         else:
                             errors.append('index.html 为空')
             source.seek(0)

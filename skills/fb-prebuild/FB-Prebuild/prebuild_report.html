@@ -36,6 +36,7 @@ dl div{padding:2px 0}dt{font-size:13px;font-weight:600;color:#59718a}dd{margin:2
 .card a{display:inline-block;margin:0 21px 16px;font-size:14px}
 details p,details h3{margin:15px 20px;color:#50657b}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
 td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px solid #e2e9f1}td:first-child,th{font-weight:600}th,tr:nth-child(odd){background:#f7f9fc}
+#names td,#names th{min-width:0;padding:9px;overflow-wrap:anywhere}#names td:nth-child(5){white-space:pre-wrap}#names td:nth-child(6){width:25%}
 #summary td:first-child{width:26%}footer{padding:20px 0 42px;color:#5a7087;border-top:1px solid #dfe7ef}
 @media(max-width:850px){.metrics{grid-template-columns:repeat(3,1fr);row-gap:12px}.metrics div{font-size:12px;padding:0 9px}.metrics div:nth-child(4){border:none}.metrics strong{font-size:25px}.toolbar input{flex-basis:100%}dl{grid-template-columns:1fr;gap:8px}.badge{float:none;display:table;margin-top:6px}nav>div{gap:15px;font-size:14px}.top{font-size:13px}}
 @media(max-width:550px){nav>div{gap:6px;justify-content:space-between;flex-wrap:wrap;font-size:12px}nav button{padding:3px 7px;margin:0;font-size:12px}h1 span{display:block;font-size:17px;color:#b5c9e4}.toolbar{gap:7px}.toolbar select{padding:7px}.toolbar button{padding:7px 10px}}
@@ -48,13 +49,14 @@ td,th{min-width:114px;vertical-align:top;padding:11px 16px;border-bottom:1px sol
 <header id="top"><div><div class="top"><span class="label">FB-PREBUILD　/　研发首包自检　V1.7</span><span>$date　·　$mode</span></div>
 <h1>$game <span>$build</span></h1><div class="gate"><strong class="$tone">$gate</strong><span>$reason</span></div></div></header>
 <main><div class="metrics">$metrics</div><p class="note">$note</p>$timing</main>
-<nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
+<nav aria-label="报告目录"><div><a href="#summary">构建与待办</a><a href="#names">名称一致性</a><a href="#issues">修复明细</a><a href="#qa">QA 重点回归</a><a href="#proof">106 项记录</a><button onclick="window.print()">打印</button></div></nav>
 <main>
 <details id="summary"><summary>构建依据、验证范围与下一步</summary>$summary</details>
+<section id="names"><h2>游戏名称一致性专项</h2>$names</section>
 <section id="issues"><h2>$issue_title</h2>
 <div class="toolbar">
 <input id="query" type="search" placeholder="搜索编号、模块、影响范围或文件" aria-label="搜索问题">
-<select id="state" aria-label="修复状态"><option value="">全部状态</option><option>待修复</option><option>已改未验证</option><option>无法复验</option><option>已修复并验证</option></select>
+<select id="state" aria-label="修复状态"><option value="">全部状态</option><option>待修复</option><option>已改未验证</option><option>无法复验</option><option>已修复并验证</option><option>已撤销</option></select>
 <select id="risk" aria-label="回归风险"><option value="">全部风险</option><option value="高">高风险</option><option value="中">中风险</option><option value="低">低风险</option></select>
 <button id="reset">重置</button><span id="count" aria-live="polite"></span></div>
 <div class="index">$index</div>

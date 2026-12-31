@@ -33,7 +33,8 @@ class PrebuildLayoutTests(unittest.TestCase):
         for module in (build_prebuild_report, check_game_audio, check_game_zip, check_refs, prebuild_recheck):
             expected = SKILL if module is check_refs else CORE
             self.assertEqual(Path(module.__file__).parent, expected)
-        self.assertEqual(len(kit.FILES), 11)
+        self.assertEqual(len(kit.FILES), 12)
+        self.assertEqual(kit.ROOT / kit.FILES['name_audit.py'], CORE / 'name_audit.py')
         self.assertTrue(all((kit.ROOT / v).parent in (SKILL, CORE) for v in kit.FILES.values()))
 
     def test_static_cli_passthrough(self):

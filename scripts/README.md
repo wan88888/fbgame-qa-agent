@@ -219,7 +219,7 @@ python3 scripts/check_team_checks.py
 
 共享实现位于 [skills/fb-prebuild/](../skills/fb-prebuild/)。原 `scripts/` 下的报告生成、音频与 ZIP 检查、资源引用检查命令仍可使用，转发到同一份实现。QA 独立包附加[专属要求](PrebuildStandalone.md)。制作独立周报工具时，将 [周报脚本](prebuild/build_prebuild_weekly.py)、[周报模板](../templates/reports/prebuild_weekly.html)、[使用说明](PrebuildWeekly.md) 和 [prebuild_recheck.py 实现](../skills/fb-prebuild/FB-Prebuild/prebuild_recheck.py) 放在同一目录。仓库内的同名兼容入口依赖完整目录。
 
-维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。分发固定目录 `FB-Prebuild/` 下的 11 个文件，含源码及 ZIP 音频检测、静态资源引用检查和历史回归场景。入口附加 QA 独立要求，音频单元测试不随包分发。见[双向同步及文件映射](PrebuildSync.md)。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
+日常通过仓库同步和使用源码，不需要分发 ZIP。仅明确要求离线分发时，维护者在本仓库根目录执行 `python3 scripts/build_prebuild_kit.py`，输出 `validation/prebuild-pilot/FB-Prebuild-V1.7.zip`。分发固定目录 `FB-Prebuild/` 下的 12 个文件，含名称专项、源码及 ZIP 音频检测、静态资源引用检查和历史回归场景。入口附加 QA 独立要求，音频单元测试不随包分发。见[双向同步及文件映射](PrebuildSync.md)。版本号保留在外层 ZIP 及内部文档中，独立于玩家页测试规范版本。
 
 每次打包只保留本次生成的最新版。脚本先在临时目录校验 ZIP 完整性、文件清单及内容与源码的一致性，通过后原子替换正式包，再清理 `validation/prebuild-pilot/` 及其子目录中的旧版自检工具包和重复副本。打包或校验失败时保留原包。清理跳过符号链接，保留周报工具、说明文档、测试记录和游戏修复包。
 
@@ -233,7 +233,7 @@ python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --
 python3 FB-Prebuild/build_prebuild_report.py "本轮目录/PrebuildRecord.md" --zip "候选游戏.zip"
 ```
 
-研发指令仍为 **按 FB-Prebuild/AGENTS.md 只自检**。工程 AI 启动时传入准确游戏名，标准 `FB-Prebuild-Reports/<游戏>/<构建>/<轮次>/` 路径可自动识别。按报告日期和结束时间逐号取最后的明确记录，优先保留 V1.6/V1.7 原轮次 Markdown。历史有冲突时核对后可用 `--source` 指定完整可信基线。只读复验耗时计入自检。只有变更有据、原触发与正常及相邻路径实测通过才能关闭。模拟样例须另加 `--demo` 并标明“模拟示例”。
+研发指令仍为 **按 FB-Prebuild/AGENTS.md 只自检**。工程 AI 启动时传入准确游戏名，标准 `FB-Prebuild-Reports/<游戏>/<构建>/<轮次>/` 路径可自动识别。按报告日期和结束时间逐号取最后的明确记录，优先保留 V1.6/V1.7 原轮次 Markdown。历史有冲突时核对后可用 `--source` 指定完整可信基线。只读复验耗时计入自检。根据现行验收依据重写历史复验预期。变更有据且三项实测通过记已修复并验证。人工有据确认误报、无需改动且三项通过可单列已撤销，详见[撤销规则](../skills/fb-prebuild/FB-Prebuild/AGENTS.md#只自检时自动复验历史缺陷)。模拟样例须另加 `--demo` 并标明“模拟示例”。
 
 默认只读。指定修复另起一轮，启动参数用 `--start 只修复 --source "原轮次/PrebuildRecord.md" --bugs BUG-001`，也支持原轮次的 `PrebuildReport.md`。核对未关闭编号后才启动。计时文件保存来源摘要、游戏、原构建和授权标题。指定修复和单独查包都不能放行整包。日期预填本机当天，按 YYYY-MM-DD 输出。计时记录 `PrebuildTiming.json` 保存阶段开始时刻（Unix 毫秒）、各阶段累计值、执行合计、暂停和总历时，未执行阶段为 null。成功封存后再渲染沿用原计时，无计时记录的报告明确显示未计时。脚本校验报告、授权来源、阶段和已测 ZIP 摘要，不限制外部工具写权限。
 

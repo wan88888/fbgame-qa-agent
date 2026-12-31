@@ -181,7 +181,7 @@ def verify_zip(path):
             data = kit.file_bytes(name)
             member = 'FB-Prebuild/' + name
             if z.getinfo(member).file_size != len(data) or z.read(member) != data:
-                raise ValueError(f'{name} 与源码不一致，请核对后重新打包')
+                raise ValueError(f'{name} 与源码不一致，请核对过期分发包')
     return f'{len(kit.FILES)} 个文件完整且与当前源码一致'
 
 
@@ -190,7 +190,9 @@ def release():
     if path.resolve() != path:
         raise ValueError('分发目录或 ZIP 指向符号链接')
     if not path.exists():
-        return WARN, '尚无本地分发包，未核对成品'
+        if any(kit.is_kit(p) for p in kit.OUTPUT_DIR.rglob('*.zip')):
+            return WARN, '仅发现其他版本的分发包，请核对是否过期'
+        return '使用仓库源码，无需本地分发包'
     summary = verify_zip(path)
     if any(p != path and kit.is_kit(p) for p in kit.OUTPUT_DIR.rglob('*.zip')):
         return WARN, '存在额外版本或重复分发包，请核对后再分发'

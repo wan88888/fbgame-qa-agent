@@ -17,7 +17,7 @@ SHARED = (
     'FB-Prebuild/PrebuildReport.template.md', 'FB-Prebuild/build_prebuild_report.py',
     'FB-Prebuild/prebuild_recheck.py', 'FB-Prebuild/prebuild_report.html',
     'FB-Prebuild/check_game_audio.py', 'check_refs.py', 'regression.md',
-    'FB-Prebuild/check_game_zip.py', 'FB-Prebuild/test_game_audio.py',
+    'FB-Prebuild/check_game_zip.py', 'FB-Prebuild/name_audit.py', 'FB-Prebuild/test_game_audio.py',
 )
 FILES = {Path(rel).name: f'{SKILL}/{rel}' for rel in SHARED if not Path(rel).name.startswith('test_')}
 
