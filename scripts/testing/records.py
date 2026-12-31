@@ -172,8 +172,13 @@ def parse_bugs(text):
             data = fields(content)
             level = re.match(r"P[0-3]\b", data.get("严重程度", ""))
             check(level, f"{code} 缺少 P0–P3 级别")
-            for key in ["预期结果", "实际结果", "实测复现率", "修复建议"]:
+            for key in ["预期结果", "实际结果", "实测复现率"]:
                 need(data.get(key), f"{code} {key}")
+            if "排查线索" in data or "判错依据" in data:
+                for key in ("判错依据", "排查线索", "修复验收要点"):
+                    need(data.get(key), f"{code} {key}")
+            else:
+                need(data.get("修复建议"), f"{code} 修复建议")  # Earlier records
             need(data.get("复现步骤") or data.get("前置与复现步骤"), f"{code} 复现步骤")
             for key, value in data.items():
                 need(value, f"{code} {key}")

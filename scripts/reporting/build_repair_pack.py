@@ -22,6 +22,7 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from scripts.paths import REPORTS
 from scripts.reporting.evidence import check_image, evidence_links
+from scripts.testing.cases import case_rows
 from scripts.testing.records import LEVELS, LINK, MIME, STATES, check, clean, compare, load_run, need, read, slug
 
 START, END = "<!-- repair-pack:start -->", "<!-- repair-pack:end -->"
@@ -154,7 +155,53 @@ def gallery(label, pictures, gap, limit, embedded):
     return body + "</div>"
 
 
+def check_new_issues(current):
+    """Only validate the current additions. Historical observations remain unchanged."""
+    def observed(value):
+        return value.strip() not in {"", "—", "-", "无", "待核", "待补", "待取证", "未知", "未验证",
+                                     "无证据", "未复现", "无异常", "无依据", "证据不足"} and "{{" not in value
+
+    cases = None
+    for code, item in current.issues.items():
+        data = item["data"]
+        for field in ("预期结果", "排查线索", "修复建议", "修复验收要点"):
+            value = data.get(field, "")
+            if value.startswith("明文要求｜"):
+                parts = value.split("｜")
+                check(len(parts) == 3 and all(map(observed, parts[1:])), f"{code} 缺强制技术要求的出处或原意")
+            else:
+                check(not re.search(r"(?:^|[，。；：｜\s])(?:所有按钮)?(?:建议|必须|请|强制|应当|需要|统一)?"
+                                    r"(?:加锁|重构|重写|更换组件|每次操作都必须上传|"
+                                    r"(?:增加|新增|添加|实现|采用|引入|使用|设置|必须|强制)"
+                                    r"(?:双端互斥|互斥锁|轮询|(?:\s*\d+\s*(?:ms|毫秒)\s*)?防抖))", value, re.I),
+                      f"{code} {field} 请写观察目标或排查依据，强制技术要求须列明出处")
+        count = re.match(r"^(\d+)\s*[/／]\s*(\d+)(?![\d./／])", data["实测复现率"])
+        if count:
+            check(0 < int(count[1]) <= int(count[2]), f"{code} 请核实有效复现次数，未证实的线索不计新增")
+        actual = data["实际结果"]
+        check(observed(actual) and actual != data["预期结果"] and not actual.startswith(("推测", "猜测", "疑似")),
+              f"{code} 缺可确认的实际异常，请补证或保留待核")
+        if "判错依据" not in data:
+            continue  # Older BugList templates did not record a structured comparison.
+        check(observed(data["预期结果"]) and observed(data["修复验收要点"]), f"{code} 请补可核对的预期和验收要点")
+        basis = data["判错依据"].split("｜")
+        check(len(basis) == 2 and all(map(observed, basis)), f"{code} 请写判错依据及排除正常设计的对照")
+        lead = data["排查线索"].split("｜")
+        check(((lead[0] == "已证实" and len(lead) == 3) or (lead[0] == "根因待核" and len(lead) == 2)
+               or lead[0] == "明文要求") and all(map(observed, lead[1:])),
+              f"{code} 排查线索请注明已证实的原因及证据，或根因待核及缺口")
+        check(count, f"{code} 实测复现率须列复现次数 / 有效尝试次数")
+        if cases is None:
+            cases = case_rows(read(current.root, "TestCases.md"))
+        refs = re.findall(r"TC-\d+", data.get("功能模块与关联项", ""))
+        check(any(row[7] == "FAIL" and observed(row[6]) and observed(row[8])
+                  and code in re.findall(r"BUG-\d+", row[2] + " " + row[8])
+                  for ref in refs if (row := cases.get(ref))),
+              f"{code} 缺本轮关联失败 TC、实测结果或证据，请补证或在用例中留待核验")
+
+
 def render(current, first, output):
+    check_new_issues(current)
     counts = Counter(x["level"] for x in current.issues.values())
     totals = "新增缺陷　" + summary(counts, LEVELS)
     groups = []
@@ -213,7 +260,7 @@ def render(current, first, output):
                     fields_to_show.extend(
                         ("首轮 · " + k, v) for k, v in data.items()
                         if k in ("功能模块与关联项", "功能与关联项", "复现步骤", "前置与复现步骤",
-                                 "实际结果", "修复建议", "修复验收要点")
+                                 "实际结果", "判错依据", "修复验收要点")
                     )
                     pics += gallery(f"本轮 · 构建 {current.build} · {status}", now, missing, 2, embedded)
             tag = f'<span class="badge {level}">{level}</span><b>{code}</b>'
@@ -227,7 +274,8 @@ def render(current, first, output):
                     v = LINK.sub("", v).strip(" 、，。")
                     if not v or v == "无":
                         continue
-                parts.append(f"<dt>{safe(k)}</dt><dd>{safe(v)}</dd>")
+                label = "排查线索（不指定实现方案）" if k in ("排查线索", "修复建议") else k
+                parts.append(f"<dt>{safe(label)}</dt><dd>{safe(v)}</dd>")
             parts.append(repro(current.root, output, code, rule))
             cls = "compare" if results else "single"
             articles.append(

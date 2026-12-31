@@ -2,6 +2,8 @@
 
 ## V3.4.0（2026-12-29）
 
+- 2027-01-01 [自检记录](skills/fb-prebuild/FB-Prebuild/AGENTS.md#记录格式)区分实测异常、静态直接违规与待核线索。真机证据索引按本轮场景和设备核对，外部待验须有明确去向。[QA 新增缺陷](templates/testing/BugList.md)按判错依据、关联失败用例和有效复现次数校验，排查线索与验收目标分列。补充[历史误报正反例](tests/prebuild/test_prebuild_evidence.py)。
+
 - 2026-12-31 [FB-Prebuild 移动端与跨页面回归](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#移动端与跨页面回归)按本作支持范围验手势，分开核对输入释放与惯性、首击恢复与后续操作。移动端实测记录独立校验，允许说明未做的额外操作，拦截与通过结论冲突的模拟、缺真机及异常描述。沿用 15 场景和 106 项。
 
 - 2026-12-30 合并研发[游戏名称一致性专项](skills/fb-prebuild/FB-Prebuild/PrebuildChecklist.md#游戏名称一致性专项)与 QA 历史复验、误报撤销、只读报告和补丁校验修复。共享清单增加 name_audit.py，共 13 项。旧版名称表可供历史复验，新报告保留三个阶段的实读记录。

@@ -21,6 +21,8 @@ ENTRY = (ROOT / FILES['AGENTS.md']).read_text(encoding='utf-8')
 BUG, QA = re.findall(r'```md\n(.*?)\n```', ENTRY, re.S)
 BUG = BUG.replace('P0/P1/P2/P3', 'P2').replace('待修复/已改未验证/已修复并验证', report.FIXED)
 BUG = BUG.replace('是/否', '否').replace('高/中/低', '中')
+BUG = re.sub(r'现象与修前证据｜.*', '现象与修前证据｜实测｜F11 广告暂停｜激励开始｜背景音乐继续播放｜录屏 A1｜对照关停广告后恢复', BUG)
+BUG = re.sub(r'预期结果｜.*', '预期结果｜激励开始后暂停背景音乐', BUG)
 QA = QA.replace('高/中/低', '高')
 
 
@@ -34,6 +36,7 @@ def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复', game='演�
     source = source.replace('待研发核验', gate).replace('| 待核验 |', '| 通过 |')
     source = source.replace('| 游戏 | 演示项目 |', f'| 游戏 | {game} |')
     # Synthetic report data only. Static ZIP runs must leave runtime cases open.
+    index = []
     for scene, (parent, device) in report.SCENARIOS.items():
         prefix = f'| {scene} | {parent} | 模拟验证 | '
         if mode == '查 ZIP':
@@ -41,7 +44,9 @@ def record(bugs='', qa='', gate=report.WAIT, mode='自检并修复', game='演�
             source = re.sub(r'^(\| ' + parent + r' \|.*)通过 \|$', r'\1待核验 |', source, flags=re.M)
         else:
             result = (device or '本地实测') + f'｜证据索引 TEST-{parent} | 通过 |'
+            index.append(f'实测索引｜TEST-{parent}｜{scene}｜{device or "本地实测"}｜录屏 A1｜操作后响应符合预期')
         source = source.replace(prefix + '样例结果 | 通过 |', prefix + result)
+    source = source.replace('## 发布核验', '\n'.join(index) + '\n\n## 发布核验')
     names = report.name_audit
     data = names.read_table(names.template(names.SLOTS))[1:]
     for row in data:
@@ -138,9 +143,9 @@ class TestReport(unittest.TestCase):
             report.parse(source.replace('iOS真机｜证据索引 TEST-D03', 'iOS真机｜恢复后仍无法点击，录屏 B2', 1))
 
     def test_mobile_device_gap_and_partial_gestures(self):
-        source = record(gate=report.READY, mode='只自检').replace('未取得', self.sha)
+        source = record(qa=QA, gate=report.READY, mode='只自检').replace('未取得', self.sha)
         source = source.replace('Android真机｜证据索引 TEST-D12 | 通过',
-                                '已核源码，仅缺真机，QA 补测首击 | 外部待验', 1)
+                                '已核源码，仅缺真机，QA 补测首击，交接=QA-001 | 外部待验', 1)
         with self.assertRaisesRegex(ValueError, 'D12 不得记通过'):
             report.parse(source)
         source = re.sub(r'^(\| D12 \|.*)通过 \|$', r'\1外部待验 |', source, flags=re.M)
@@ -174,7 +179,8 @@ class TestReport(unittest.TestCase):
             report.build(source.replace(self.sha, sha), bundle=self.zip)
 
     def test_zero_with_pending_device(self):
-        source = record(qa=QA, gate=report.READY).replace('| 通过 |', '| 外部待验 |', 1)
+        source = record(qa=QA, gate=report.READY).replace('模拟验证 | D12、T01、H08 | 通过 |',
+                                                        '交接=QA-001 | D12、T01、H08 | 外部待验 |', 1)
         source = source.replace('未取得', self.sha)
         outputs = report.build(source, bundle=self.zip)
         self.assertIn('确认缺陷 0', outputs['PrebuildReport.md'])
@@ -261,7 +267,8 @@ class TestReport(unittest.TestCase):
         note = '运营待核对同构建主页名称，游戏内已核实'
         qa = re.sub('补验原因｜.*', '补验原因｜' + note, QA)
         source = record(qa=qa, gate=report.READY).replace('未取得', self.sha)
-        source = source.replace('| 通过 |', '| 外部待验 |', 1)
+        source = source.replace('模拟验证 | D12、T01、H08 | 通过 |',
+                                '交接=QA-001 | D12、T01、H08 | 外部待验 |', 1)
         source = source.replace('位置依据', '游戏内已核实，待填写后台回执')
         self.assertIn(note, report.build(source, bundle=self.zip)['PrebuildReport.md'])
 

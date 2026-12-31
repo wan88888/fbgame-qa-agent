@@ -17,6 +17,7 @@ import sys
 
 if __package__:
     from . import name_audit
+    from .prebuild_recheck import check_observation, check_target, concrete
     from .check_game_zip import inspect_bundle
     from .prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, CLOSED, RECHECK, outcome
 else:
@@ -24,6 +25,7 @@ else:
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import name_audit
+    from prebuild_recheck import check_observation, check_target, concrete
     from check_game_zip import inspect_bundle
     from prebuild_recheck import FIXED, CHANGED, OPEN, BLOCKED, WITHDRAWN, CLOSED, RECHECK, outcome
 
@@ -484,6 +486,27 @@ def records(body, prefix, read_only=False):
     return result
 
 
+def check_findings(bugs, extras, mode):
+    for item in bugs + extras:
+        ident = item['id']
+        for field in ('预期结果', '正常与相邻回归'):
+            check_target(ident, field, item[field])
+        if '状态' not in item or '历史来源' in item:
+            continue
+        parts = [v.strip() for v in item['现象与修前证据'].split('｜')]
+        require(len(parts) == 6 and parts[0] in ('实测', '静态') and all(map(concrete, parts[1:])),
+                f'{ident} 确认缺陷须填实测或静态｜适用依据｜触发条件｜实际异常｜证据位置｜排除正常设计的依据。'
+                '缺证时在原检查项列待核验或外部待验，不登记新 BUG')
+        kind, _, trigger, actual, _, _ = parts
+        check_observation(ident, actual, item['预期结果'])
+        require(mode != '查 ZIP' or kind == '静态', f'{ident} 查 ZIP 只支持静态直接违规')
+        require(not (kind == '静态' and trigger.startswith(('不可达', '未确认可达', '仅静态命中', '未使用'))),
+                f'{ident} 缺静态直接违规或可达依据，请列待核验')
+        if mode in READ_ONLY:
+            for field in ('修复内容', '改动文件', '负责人及下一步'):
+                check_target(ident, field_label(field, True), item[field])
+
+
 MOBILE = '### 移动端与跨页面回归'
 # The device is the minimum evidence needed for a pass, never inferred from source.
 SCENARIOS = {
@@ -505,26 +528,53 @@ SCENARIOS = {
 }
 
 
-def check_scenario_pass(scene, device, result):
+def scenario_index(body):
+    """Resolve only evidence declared in this build. No external files or URLs are opened."""
+    index = {}
+    for line in body.splitlines():
+        if not line.startswith('实测索引｜'):
+            continue
+        parts = [v.strip() for v in line.split('｜')[1:]]
+        require(len(parts) == 5 and all(map(concrete, parts)) and parts[1] in SCENARIOS,
+                '请按实测索引｜编号｜场景｜环境｜同构建来源｜实测结果登记')
+        key, scene, env, _, observed = parts
+        require((key, scene) not in index and not observed.startswith('证据索引'),
+                f'{scene} 实测索引重复或缺原始结果')
+        index[key, scene] = (env, observed)
+    return index
+
+
+def check_scenario_pass(scene, device, result, index=None):
     """Check observation labels and explicit contradictions, not patch descriptions."""
     label, _, note = result.partition('｜')
     env = re.sub(r'\s+', '', label)
+    # Only the primary device observation can prove or contradict the verdict.
+    note = note.partition('｜对照=')[0].strip()
+    if note.startswith('证据索引'):
+        key = note[len('证据索引'):].strip()
+        entry = (index or {}).get((key, scene))
+        require(entry and entry[0] == env, f'{scene} 证据索引未登记或环境不符，请核对同构建来源和结果')
+        note = entry[1]
     text = re.sub(r'\s+', '', note).rstrip('。.!！')
     allowed = (device,) if device else ('本地实测', 'iOS真机', 'Android真机')
     missing = f'{scene} 缺{device or "实测环境"}及实测证据'
-    require(env in allowed and name_audit.evidence(text)
+    require(env in allowed and name_audit.evidence(text) and concrete(text)
+            and '证据索引' not in text and not text.startswith(('仅桌面模拟', '只桌面模拟', '无法判断', '未能确认'))
             and text not in ('无异常', '正常', '已通过', '待复核', '未实测', '未执行', '未测试',
                              '未实跑', '待验证', '无证据', '无实测证据', '未执行测试', '未完成验证'),
             missing)
 
     if env.endswith('真机'):
+        # Legacy free text may describe a comparison in its own clause.
+        primary = '，'.join(part for part in re.split(r'[，,。；;]', text)
+                           if not part.startswith(('仅桌面模拟时', '只桌面模拟时')))
         # A simulation may be a comparator. Reject claims that it was the only evidence.
         no_device = re.search(
             r'(?:仅|只)(?:有|做了?|使用|用|在|通过)?(?:桌面|电脑|浏览器|本地模拟|模拟|静态|源码|代码|WebKit)'
             r'|(?:未取得|未获取|未使用|未上|未做|未进行|未执行|没有|缺少|暂无|缺|无|待补)(?:对应|指定端|该端|Android|iOS)*真机'
             r'|真机(?:实测|测试|验证)?(?:未测|未实测|未执行|未验证|未测试|待验|待测|待补|不可用)'
             r'|^(?:测试用)?(?:模拟器|桌面模拟|浏览器模拟|模拟数据|模拟证据|静态检查)$',
-            text, re.I)
+            primary, re.I)
         require(not no_device, missing + '，仅有模拟或缺真机时请按范围列待验')
 
     # A skipped extra tap or a failed ad request can be part of a successful test.
@@ -534,11 +584,24 @@ def check_scenario_pass(scene, device, result):
         r'(?:失败|受阻|未通过|不通过|未执行|未验证|未实测|未测试|待核验|外部待验|待修复|无法复验)'
         r'(?=$|[，,。；;：:｜])'
         r'|(?<![未不无])(?:已|仍|仍然|再次|稳定|可以|可)复现'
-        r'|(?:仍然?|依然)(?:白屏|卡死|卡住|断音|无法操作|无法点击|无响应|有异常|有问题|失败|重复扣费|重复扣款)'
+        r'|(?:仍然?|依然|实际)(?:白屏|卡死|卡住|断音|无法操作|无法点击|无响应|有异常|有问题|失败|重复扣费|重复扣款)'
+        r'|(?:^|[，,。；;：:｜])(?:故障依旧|无法操作|无法点击|无响应)(?=$|[，,。；;：:｜])'
         r'|(?:^|[，,。；;｜])(?:音乐开启[，,]?)?首次(?:有效)?手势后(?:仍然?)?无声(?=$|[，,。；;｜])'
         r'|(?:未通过|不通过|未修复|验证失败|测试失败|实测失败)(?=$|[，,。；;：:｜])',
         text)
     require(not conflict, f'{scene} 实测记录与通过判定冲突，请核实结果及证据')
+
+
+def check_handoff(label, key, note, tasks):
+    """A route names an existing task, or the external party and its next action."""
+    route = note.rpartition('交接=')[2].strip()
+    if route in tasks:
+        require(key in tasks[route]['refs'], f'{label} 交接编号 {route} 未关联 {key}')
+        return
+    owner, _, action = route.partition('｜')
+    require(owner in ('研发', '运营', '平台', '后台', '审批') and concrete(action),
+            f'{label} 外部待验须关联有效 QA/BUG 编号，或注明外部负责人及补验动作。'
+            '请补交接=QA-001、交接=BUG-001 或交接=运营｜具体动作')
 
 
 def check_scenarios(body, checks, mode, *, history=False):
@@ -546,6 +609,7 @@ def check_scenarios(body, checks, mode, *, history=False):
         return  # Historical reports retain their original scope.
     require(body.count(MOBILE) == 1, '须保留移动端与跨页面回归表')
     records = rows(body.split(MOBILE)[1])
+    index = scenario_index(body) if not history else {}
     require(records and records[0] == ['场景', '归属', '本地依据或缺口', '实测环境与结果或补验', '判定'],
             '请保留移动端与跨页面回归表头')
     seen = set()
@@ -563,7 +627,8 @@ def check_scenarios(body, checks, mode, *, history=False):
         require(name_audit.evidence(result), f'{scene} 缺结果或补验安排')
         if status == '通过':
             require(mode != '查 ZIP', f'{scene} 静态查包不能证明实际运行通过')
-            check_scenario_pass(scene, device, result)
+            if not history:
+                check_scenario_pass(scene, device, result, index)
         elif status == OPEN:
             require(checks[key] == OPEN, f'{scene} 须在 {key} 标待修复并关联 BUG')
         elif status == '待核验':
@@ -571,6 +636,25 @@ def check_scenarios(body, checks, mode, *, history=False):
         else:
             require(checks[key] in ('外部待验', '待核验', OPEN), f'{scene} 尚缺外部证据，{key} 不得记通过')
     require(seen == SCENARIOS.keys(), '回归场景遗漏 ' + '、'.join(sorted(SCENARIOS.keys() - seen)))
+
+
+def check_handoffs(sections, bugs, extras):
+    tasks = {b['id']: b for b in bugs + extras if b.get('状态') != WITHDRAWN}
+    routed = set()
+    for scene, key, _, note, status in rows(sections['工程检查与回归'].split(MOBILE)[1])[1:]:
+        if status == '外部待验':
+            check_handoff(scene, key, note, tasks)
+            routed.add(key)
+    for name in MATRIX:
+        for row in rows(sections[name].split('### ')[0])[1:]:
+            key, note, status = row[0], row[-2], row[-1]
+            if status != '外部待验':
+                continue
+            if name == '高频专项必检':
+                note = row[4]
+            if key in routed and '交接=' not in note:
+                continue  # Aggregated D status, already routed per scene.
+            check_handoff(key, key, note, tasks)
 
 
 def parse(source, *, history=False):
@@ -609,6 +693,8 @@ def parse(source, *, history=False):
     if meta['模式'] in READ_ONLY:
         require(all((b['状态'] == OPEN or '历史来源' in b) and b['新增回归'] == '否' for b in bugs),
                 '只读检查的新问题只能记待修复，不得登记新增回归')
+    if not history:
+        check_findings(bugs, extras, meta['模式'])
     checks = {}
     for name, (prefix, n, evidence) in MATRIX.items():
         for row in rows(sections[name].split('### ')[0])[1:]:
@@ -633,6 +719,8 @@ def parse(source, *, history=False):
             else:
                 require(checks[key] != '不适用', f'{key} 必须核对正式名')
     check_scenarios(sections['工程检查与回归'], checks, meta['模式'], history=history)
+    if not history:
+        check_handoffs(sections, bugs, extras)
     must_fix = {key for key, state in checks.items() if state == OPEN}
     pending = [b for b in bugs if b['状态'] == OPEN]
     require(must_fix <= set().union(*(b['refs'] for b in pending)), '待修复检查项缺关联的待修复 BUG')

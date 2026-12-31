@@ -127,6 +127,14 @@ class PackageTests(unittest.TestCase):
                     "YYYY-MM-DD": "2026-12-16",
                     "FAIL / INCONCLUSIVE / PASS": "PASS" if reg else "FAIL",
                     "序号": "001",
+                    "模块、F / TC / R 编号": "首页 TC-01",
+                    "适用规则或玩家可见承诺": "首页开始入口应可用",
+                    "排除正常设计的对照或直接证据": "按钮已启用，其他入口可点击",
+                    "期望画面、状态或数值": "进入关卡",
+                    "实际画面、状态或数值；是否有恢复途径": "仍停留首页",
+                    "复现次数": "1",
+                    "尝试次数": "1",
+                    "已证实｜原因｜证据": "根因待核｜缺启动日志",
                     "P0 / P1 / P2 / P3": "P1",
                     "数量": "0",
                     "逐张链接本轮 Evidence/ 下的触发前、异常、恢复或正常对照截图": "[首轮](Evidence/1.png)",
@@ -152,6 +160,10 @@ class PackageTests(unittest.TestCase):
                     )
                 text = re.sub(r"\{\{(.*?)\}\}", lambda m: values.get(m[1].split("，")[0], "示例"), text)
                 (run / name).write_text(text)
+            (run / "TestCases.md").write_text(
+                (ROOT / "templates/testing/TestCases.md").read_text()
+                + "\n| TC-01 | 常规 | BUG-001 | 首页 | 开始 | 进入关卡 | 仍停留首页 | FAIL | 首屏截图 1 |\n"
+            )
             result = subprocess.run(
                 [sys.executable, "-B", str(SCRIPT), str(run)], text=True, capture_output=True
             )
@@ -170,6 +182,38 @@ class PackageTests(unittest.TestCase):
         contents = old.read_bytes()
         self.pack(self.first, "手工交付包")
         self.assertEqual(old.read_bytes(), contents)
+
+    def test_evidence_before_export_and_no_unverified_prescription(self):
+        make_run(self.first, ["BUG-01"])
+        bugs = self.first / "BugList.md"
+        text = bugs.read_text().replace("| 修复建议 | 检查反馈 |", """| 功能模块与关联项 | 存档 TC-01 |
+| 判错依据 | T10｜已核对同账号和上传回执 |
+| 排查线索 | 根因待核｜缺后台写入日志 |
+| 修复验收要点 | 冷启动读到第 8 关 |""").replace("正常", "读到第 8 关").replace("异常 token", "读到第 3 关 token")
+        cases = self.first / "TestCases.md"
+        header = (ROOT / "templates/testing/TestCases.md").read_text()
+        row = "\n| TC-01 | 常规 | BUG-01 | 同账号 | 冷启动 | 第 8 关 | 第 3 关 | FAIL | 录屏 A1 |\n"
+        cases.write_text(header + row)
+        for old, new, error in [
+            ("1/1", "0/1", "有效复现次数"),
+            ("T10｜已核对同账号和上传回执", "T10｜待补", "判错依据"),
+            ("读到第 3 关", "疑似回档", "实际异常"),
+            ("根因待核｜缺后台写入日志", "必须增加双端互斥锁", "强制技术要求"),
+            ("根因待核｜缺后台写入日志", "已证实｜后台写入异常", "排查线索"),
+            ("冷启动读到第 8 关", "必须重构存档模块", "强制技术要求"),
+        ]:
+            with self.subTest(new=new):
+                bugs.write_text(text.replace(old, new))
+                self.pack(self.first, error)
+        bugs.write_text(text)
+        for bad in (row.replace("FAIL", "PASS"), row.replace("BUG-01", "BUG-010"), row.replace("录屏 A1", "待补")):
+            cases.write_text(header + bad)
+            self.pack(self.first, "关联失败 TC")
+        cases.write_text(header + row)
+        page, _ = self.pack(self.first)
+        self.assertIn("根因待核", page)
+        self.assertIn("排查线索", page)
+        self.assertNotIn("修复建议", page)
 
     def test_first_rerun_and_preserve_on_failure(self):
         make_run(self.first, ["BUG-01", "BUG-002"])
